@@ -12,7 +12,8 @@ the READMEs quote what the gates run.
 ## Who runs it
 
 - The `types` gate runs `export --check`; the `docs` gate runs `readmes`.
-- The `docs` workflow runs `export` for the documentation build.
+- The `docs` workflow calls the shared `port-docs.yml` builder, which
+  runs `export` against the selected Lua source.
 - The `docs-preview-cleanup` workflow runs `delete-preview` when a pull request closes.
 
 The Python `export-docs` this replaced is `git show 8dc4642~1:scripts/export-docs`. The comparison and its result (the exports differ only in exporter.name) are in
