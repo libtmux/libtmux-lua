@@ -319,6 +319,7 @@ local function supply_problems(workflows)
     for path, text in pairs(workflows) do
         for _, line in ipairs(lines_of(text)) do
             local action = line:match("uses: (libtmux/%.github/actions/[%w%-]+@%S+)")
+                or line:match("uses: (libtmux/setup%-tmux@%S+)")
             if
                 action and not action:match("@%x+$") or (action and #action:match("@(%x+)$") ~= 40)
             then
@@ -565,8 +566,8 @@ function M.test_the_workflow_runs_every_job_the_plan_names()
 end
 
 function M.test_a_matrix_cell_names_the_ref_the_tmux_action_builds()
-    test.assertTrue(has(CI, "ref: ${{ matrix.ref }}"))
-    test.assertTrue(has(CI, "ref: ${{ matrix.client }}"))
+    test.assertTrue(has(CI, "version: ${{ matrix.ref }}"))
+    test.assertTrue(has(CI, "version: ${{ matrix.client }}"))
 end
 
 function M.test_ci_rehearses_pending_candidates_and_packages_tag_pushes()
@@ -845,7 +846,7 @@ local MUTATIONS = {
     {
         "the tmux action is called without a commit pin",
         function(ci, pub)
-            return (ci:gsub("actions/build%-tmux@%x+", "actions/build-tmux@v1")), pub
+            return (ci:gsub("libtmux/setup%-tmux@%x+", "libtmux/setup-tmux@v1")), pub
         end,
         "must be pinned to a full commit SHA",
     },

@@ -160,15 +160,17 @@ jobs:
       - name: Build tmux
         if: matrix.gate != 'unit'
         id: tmux
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.ref }}
+          version: ${{ matrix.ref }}
+          add-to-path: false
       - name: Build the client tmux
         if: matrix.client
         id: client
-        uses: libtmux/.github/actions/build-tmux@30f81842b1e639ea4e25f93f1f2543504178e228
+        uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
-          ref: ${{ matrix.client }}
+          version: ${{ matrix.client }}
+          add-to-path: false
       - name: Select the tmux build
         if: matrix.gate != 'unit'
         env:
