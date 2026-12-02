@@ -163,7 +163,18 @@ $ mise exec -- luajit scripts/check/check.lua integration \
 ```
 
 Set `LIBTMUX_TEST_TMUX` to the intended floor or current executable for each
-run.
+run. To install local tmux matrix versions (`3.0a`-`3.8`, `preview`, or git
+refs) with mise, use [libtmux/mise-tmux](https://github.com/libtmux/mise-tmux)
+(`v0.1.0`):
+
+```console
+$ mise plugins install tmux https://github.com/libtmux/mise-tmux
+```
+
+```console
+$ mise install tmux@3.3a tmux@3.8
+```
+
 Local WSL2 checks are recorded separately from hosted Linux and macOS.
 The official Neovim 0.10.0 archive reports
 `prerelease="dev"` through `vim.version()` despite its release CLI version;
@@ -256,13 +267,13 @@ pinned commits and read-only repository permissions. Setup failures fail the
 job; gates do not install missing dependencies. The job deadline includes
 bootstrap and does not replace the test-loop budgets below.
 
-CI builds tmux with the shared
-[build-tmux action](https://github.com/libtmux/.github/tree/30f81842b1e639ea4e25f93f1f2543504178e228/actions/build-tmux),
-which pins each release's archive by checksum, caches the build and checks the
-version it reports. Each matrix cell names its build in `ref`: the release, or
-the commit the catalog records for a development build. To reproduce a build,
-install that tmux and select it through `LIBTMUX_TEST_TMUX` when running a
-gate.
+CI installs tmux with
+[`libtmux/setup-tmux`](https://github.com/libtmux/setup-tmux/tree/96c8f0d575eae62d1c3419ef919b69ecc43f3cac)
+(`v0.1.0`), which pins each release archive by checksum, caches the
+installation and checks the version it reports. Each matrix cell names its
+target in `ref`: the release, or the commit the catalog records for a
+development build. To reproduce a build, install that tmux and select it
+through `LIBTMUX_TEST_TMUX` when running a gate.
 macOS, remaining runtime/host combinations and unfinished product gates stay
 open in the [compatibility matrix](../docs/compatibility.md).
 
@@ -287,8 +298,8 @@ $ gh workflow run ci.yml \
     -f tmux-ref=3.6b,master
 ```
 
-A version that the table pins is built from its release. Any other ref is
-resolved to a commit and built from source by the build-tmux action. Each ref
+A version that the table pins installs from its release. Any other ref is
+resolved to a commit and built from source by `libtmux/setup-tmux`. Each ref
 runs the integration suite, or the refusal check for a release below the
 minimum.
 
