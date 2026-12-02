@@ -67,7 +67,7 @@ command that fails or runs past `TIMEOUT` in `identity.lua`.
 ## Matrix fields
 
 Each job has `name`, `gate`, `lua`, `tmux`, `nvim`, `client`, `build`, `ref`
-and `tmate`. `ref` is what the shared `build-tmux` action builds:
+and `tmate`. `ref` is what `libtmux/setup-tmux` installs:
 
 - A development build in `ci-matrix.json` builds the `revision` the catalog
   records for it.
