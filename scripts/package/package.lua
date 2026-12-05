@@ -352,6 +352,7 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
     local ran = 0
     with_live_examples(prefix, version, opts, function(child, temporary, binary)
         child.cwd = directory
+        child.env.LIBTMUX_SOCKET_PATH = "" -- Run connect.lua on a server the example owns.
         local major, minor = M.tmux_release(binary)
         -- Input can reach the terminal before the interactive shell draws its prompt.
         local startup = directory .. "/capture-startup"
@@ -396,8 +397,6 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
                 end
             end
         end
-        -- The runtime failure comes after the server started, so it proves the cleanup.
-        local connect = files.read(directory .. "/connect.lua")
         local failures = {
             {
                 "import",
@@ -406,10 +405,15 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
             },
             {
                 "runtime",
-                (connect:gsub(
-                    '    print%("connected"%)',
-                    '    error("intentional example failure", 0)'
-                )),
+                [[
+local adapter = require("libtmux.runtime.luv")
+local ok, err = adapter.run(function(runtime)
+    local server, cause = runtime:start_server({ binary = os.getenv("TMUX_BIN") }):await()
+    assert(server, tostring(cause))
+    error("intentional example failure", 0)
+end)
+assert(ok, tostring(err))
+]],
                 "intentional example failure",
             },
         }

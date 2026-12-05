@@ -28,7 +28,6 @@ end
 -- Lua program on the library.
 local OUTSIDE_THE_LIBRARY = {
     "run.sh",
-    "TMUX_SOCKET",
     "os.execute",
     "io.popen",
     "perl",
@@ -86,6 +85,10 @@ function M.test_complete_programs_cover_their_existing_targets()
             test.assertStrContains(source, "owned:stop():await()")
         end
         test.assertNil(source:find('require("tests.', 1, true))
+        test.assertNil(
+            source:match("%f[%w_]TMUX_SOCKET%f[^%w_]"),
+            example.id .. " uses TMUX_SOCKET"
+        )
         for _, word in ipairs(OUTSIDE_THE_LIBRARY) do
             test.assertNil(
                 source:find(word, 1, true),

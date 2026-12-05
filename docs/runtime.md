@@ -72,6 +72,9 @@ returns `start_failed` with its cause.
 `OwnedServer` has `server`, the same handle `connect` returns, and
 `socket_path`, which a second handle can connect to.
 `server:close()` releases the handle and leaves the daemon running.
+The [connection example](../examples/api/connect.lua) prints the name of the
+`work` session on the socket in `LIBTMUX_SOCKET_PATH`. With that variable
+unset or empty, it creates `work` on a private server and stops it afterward.
 
 `owned:stop():await()` ends the server:
 

@@ -1,8 +1,9 @@
 # Complete API examples
 
-Each Lua file is a standalone program. It starts its own private tmux
-server with `Runtime:start_server`, uses it and stops it, even when the program
-fails. No existing session is needed.
+The programs run on private tmux servers and clean them up on exit. To try
+`connect.lua` with an existing server, set `LIBTMUX_SOCKET_PATH` to its
+absolute socket path. The example looks for a session named `work` and leaves
+the server running.
 
 Needs Lua, LuaRocks, Git, tmux 3.3a or newer on `PATH`, a C compiler and
 CMake on Linux. From the repository root, install the library and its
@@ -18,6 +19,7 @@ Run one complete program:
 
 ```console
 $ lua examples/api/connect.lua
+work
 ```
 
 The window examples find tmux on `PATH`. Set `TMUX_BIN` to an absolute path
@@ -27,7 +29,7 @@ to select a different build.
 | --- | --- | --- |
 | [start_server.lua](start_server.lua) | Start a private server, use it and stop it | `sessions: 0, then 1` |
 | [with_server.lua](with_server.lua) | Run a body on a server that stops when the body ends | `sessions: 1` |
-| [connect.lua](connect.lua) | Connect a second handle to a started server | `connected` |
+| [connect.lua](connect.lua) | Find the `work` session on a tmux server | `work` |
 | [snapshot.lua](snapshot.lua) | List sessions, windows, and panes | Two of each |
 | [new_session.lua](new_session.lua) | Create a session | `session: demo` |
 | [new_window.lua](new_window.lua) | Create a window in that session | `window: logs` |

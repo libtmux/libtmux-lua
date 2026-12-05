@@ -424,9 +424,8 @@ default socket stops it, waits for it to exit and removes the file, as
 [the default-socket test](../tests/integration/test_socket_default.lua) does.
 
 A program that needs a server of its own starts one with `Runtime:start_server`
-and ends it with `OwnedServer:stop`, as every program under
-[examples/api](../examples/api/README.md) does, so no shell step starts or stops
-tmux. Run one by hand:
+and ends it with `OwnedServer:stop`. The [API examples](../examples/api/README.md)
+do this by default. Run one by hand:
 
 ```console
 $ lua examples/api/new_session.lua
