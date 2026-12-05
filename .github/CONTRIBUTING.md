@@ -162,17 +162,19 @@ $ mise exec -- luajit scripts/check/check.lua integration \
     --nvim .cache/toolchains/nvim-0.10.0/bin/nvim
 ```
 
-Set `LIBTMUX_TEST_TMUX` to the intended floor or current executable for each
-run. To install local tmux matrix versions (`3.0a`-`3.8`, `preview`, or git
-refs) with mise, use [libtmux/mise-tmux](https://github.com/libtmux/mise-tmux)
-(`v0.1.0`):
+Install the floor and current tmux with the
+[mise-tmux plugin](https://github.com/libtmux/mise-tmux/tree/v0.1.0).
 
 ```console
-$ mise plugins install tmux https://github.com/libtmux/mise-tmux
+$ mise install vfox:libtmux/mise-tmux@3.3a vfox:libtmux/mise-tmux@3.8
 ```
 
+Set `LIBTMUX_TEST_TMUX` for each run. This runs the control-mode observation
+tests on the plugin's tmux 3.8.
+
 ```console
-$ mise install tmux@3.3a tmux@3.8
+$ LIBTMUX_TEST_TMUX="$(mise where vfox:libtmux/mise-tmux@3.8)/bin/tmux" \
+    mise exec -- luajit scripts/check/check.lua integration observation
 ```
 
 Local WSL2 checks are recorded separately from hosted Linux and macOS.
