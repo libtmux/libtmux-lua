@@ -153,6 +153,20 @@ must(adapter.run(function(runtime)
     end
 
     local before = must(server:command({ "list-panes", "-a", "-F", "#{pane_id}" }):await())
+    local truncated, argv_error = adapter.launch(runtime, session, {
+        "/bin/sh",
+        "-c",
+        "exit 89",
+        [5] = "missing argument before this",
+    })
+    if truncated then
+        local receipt = must(truncated:wait(deadline(750)):await())
+        error("invalid argv launched the command with exit " .. tostring(receipt.number))
+    end
+    assert(argv_error and argv_error.code == "invalid_argv", tostring(argv_error))
+    assert(argv_error.effect == "not_sent")
+    assert(runtime:stats().resources == resources, "invalid argv created a channel lease")
+
     local failed, spawn_error = adapter.launch(runtime, session, { "/no-libtmux-executable" })
     assert(not failed and spawn_error and spawn_error.code == "spawn_failed", tostring(spawn_error))
     local after = must(server:command({ "list-panes", "-a", "-F", "#{pane_id}" }):await())

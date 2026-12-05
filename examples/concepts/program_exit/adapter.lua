@@ -1,5 +1,6 @@
 local adapter = require("libtmux.runtime.luv")
 local errors = require("libtmux._internal.error")
+local process = require("libtmux._internal.process")
 ---@type any
 ---@diagnostic disable-next-line: different-requires
 local uv = require("luv")
@@ -67,6 +68,10 @@ local function mailbox(runtime)
 end
 
 function M.launch(runtime, session, argv)
+    local launch, invalid = process.prepare(argv)
+    if not launch then
+        return nil, invalid
+    end
     local deadline = now() + 750
     local identity = must(uv.random(16)):gsub(".", function(byte)
         return ("%02x"):format(byte:byte())
@@ -197,7 +202,7 @@ function M.launch(runtime, session, argv)
     end))
 
     local command = { must(uv.exepath()), supervisor, socket }
-    for _, value in ipairs(argv) do
+    for _, value in ipairs(launch.argv) do
         command[#command + 1] = value
     end
     -- tmux reuses argv on respawn. This value belongs to the initial spawn.

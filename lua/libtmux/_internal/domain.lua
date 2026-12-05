@@ -135,7 +135,7 @@ local function current(state, parent)
     return generation, ref
 end
 
-local function prepare(runtime, kind, ref, options)
+function M.prepare(runtime, kind, ref, options, format)
     if not commands[kind] then
         invalid("unknown creation kind")
     end
@@ -185,7 +185,7 @@ local function prepare(runtime, kind, ref, options)
         flag("-d")
     end
     flag("-P")
-    flag("-F", creation_format)
+    flag("-F", format or creation_format)
     if options.name ~= nil then
         if not bytes(options.name, false, 1024) then
             invalid("name must be a bounded NUL-free string")
@@ -282,10 +282,11 @@ local function prepare(runtime, kind, ref, options)
     return plan
 end
 
-function M.directory(state, path, operation)
+function M.directory(state, path, operation, deadline)
     operation = operation or "create.cwd"
     return state.runtime:_request({
         bytes = #path,
+        deadline = deadline,
         operation = operation,
         effect = "not_sent",
         start = function(settle, retire)
@@ -391,7 +392,7 @@ function M.create(state, parent, kind, options, wrap)
     if not generation then
         validation_error = ref
     else
-        local ok, value = pcall(prepare, state.runtime, kind, ref, options)
+        local ok, value = pcall(M.prepare, state.runtime, kind, ref, options)
         if ok then
             plan = value
         else

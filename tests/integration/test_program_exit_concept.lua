@@ -60,18 +60,21 @@ function M.test_literal_argv_and_input_reach_a_real_pty()
         [=[
         test -t 0 && test -t 1 && test -t 2 || exit 31
         test "$1" = '$(printf altered); #{pane_id}' || exit 32
+        test "$#" -eq 3 && test -z "$3" || exit 36
         test -z "$LIBTMUX_LUA_CONCEPT_LAUNCH" || exit 35
         IFS= read -r line && test "$line" = "$2" || exit 33
-        for i in 1 2 3 4 5 6 7 8 9; do printf '%s\n' "$line"; done
+        for i in 1 2 3 4 5 6 7 8 9; do printf 'reply: [%s]\n' "$line"; done
         ]=],
         "sh",
         expected,
         input,
+        "",
     })
     test.assertEquals(result.stderr, "")
     test.assertEquals(result.code, 0, result.stdout)
     local screen = result.stdout:match("screen sample\n(.*)$")
     test.assertNotNil(screen, result.stdout)
+    test.assertStrContains(screen, "reply: [" .. input .. "]\n")
     local _, lines = screen:gsub("\n", "")
     test.assertEquals(lines, 4)
     test.assertTrue(#screen <= 1024)

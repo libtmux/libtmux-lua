@@ -1,0 +1,504 @@
+local test_case = assert(os.getenv("LIBTMUX_PROGRAM_CASE"))
+if test_case == "client_directory" then
+    package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
+end
+local host = rawget(_G, "vim")
+local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
+---@diagnostic disable-next-line: different-requires
+local uv = host and (host.uv or host.loop) or require("luv")
+
+if test_case == "application_directory" and not host then
+    local checkout = assert(os.getenv("LIBTMUX_PROGRAM_TEST_CWD"))
+    local loader_dir = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    package.path = checkout .. "/lua/?.lua;" .. checkout .. "/lua/?/init.lua;" .. package.path
+    local native_module
+    for template in package.cpath:gmatch("[^;]+") do
+        native_module = uv.fs_realpath((template:gsub("%?", "luv")))
+        if native_module then
+            break
+        end
+    end
+    assert(uv.fs_symlink(assert(native_module), loader_dir .. "/luv.so"))
+    assert(uv.chdir(loader_dir))
+    package.cpath = "./?.so"
+end
+
+local function must(value, err)
+    if err then
+        error(tostring(err), 0)
+    end
+    return assert(value)
+end
+
+local function interactive(server)
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            [[test -t 0 && test -t 1 && test -t 2 || exit 97
+IFS= read -r line
+printf 'reply=[%s]\n' "$line"
+exit 23]],
+        })
+        :await())
+    local reference = program:reference()
+    local launch = must(
+        server
+            :command({ "display-message", "-p", "-t", reference.pane_id, "#{pane_start_command}" })
+            :await()
+    )
+    local directory = assert(launch.stdout:match("(/tmp/libtmux%-lua%-program%-%w+)/status"))
+    local stat, _, stat_code = uv.fs_lstat(directory)
+    assert(
+        not stat and stat_code == "ENOENT",
+        "started program retained its private socket directory"
+    )
+
+    local early, timeout = program:wait({ timeout = 10 }):await()
+    assert(not early and timeout and timeout.code == "deadline_exceeded")
+    local detached = program:wait()
+    must(server:command({ "display-message", "-p", "active wait" }):await())
+    assert(detached:cancel())
+    local absent, cancelled = detached:await()
+    assert(not absent and cancelled and cancelled.code == "cancelled")
+    local scope = reference.cleanup_scope
+    assert(scope == "tree" or scope == "direct")
+    must(program:send_text("interactive"):await())
+    must(program:send_keys({ "Enter" }):await())
+    local finished = must(program:wait({ timeout = 2000 }):await())
+    assert(finished.kind == "exit" and finished.exit_code == 23)
+    assert(finished.output.complete, tostring(finished.output.error))
+    assert(finished.output.bytes:find("reply=[interactive]\r\n", 1, true))
+    local screen = must(finished.screen, finished.screen_error)
+    assert(screen.bytes:find("reply=[interactive]\n", 1, true), ("%q"):format(screen.bytes))
+    local saved = must(program:screen():await())
+    assert(saved.bytes == finished.screen.bytes)
+    assert(finished.cleanup.scope == scope)
+    local result, past = program:wait({ deadline = 0, timeout = 500 }):await()
+    assert(not result and past and past.code == "deadline_exceeded", "ignored earlier deadline")
+    local valid, nan = program:wait({ deadline = 0 / 0, timeout = 500 }):await()
+    assert(not valid and nan and nan.code == "invalid_options", "accepted non-finite deadline")
+    local remaining, zero =
+        program:wait({ deadline = uv.hrtime() / 1e6 + 500, timeout = 0 }):await()
+    assert(not remaining and zero and zero.code == "deadline_exceeded", "ignored earlier timeout")
+    assert(
+        finished.cleanup.pane_closed and not finished.cleanup_error,
+        tostring(finished.cleanup_error)
+    )
+end
+
+local function noninteractive(server)
+    local completed = must(server
+        :run_program({
+            "/bin/sh",
+            "-c",
+            "printf 'done\\n'; printf 'diagnostic\\n' >&2; exit 42",
+        })
+        :await())
+    assert(completed.kind == "exit" and completed.exit_code == 42)
+    assert(completed.output.bytes == "done\r\ndiagnostic\r\n", completed.output.bytes)
+    assert(completed.output.complete, tostring(completed.output.error))
+    assert(completed.cleanup.pane_closed, tostring(completed.cleanup_error))
+    local explicit = must(server:run_program({ "/bin/sh", "-c", "exit 143" }):await())
+    local signal = must(server:run_program({ "/bin/sh", "-c", "kill -TERM $$" }):await())
+    assert(explicit.kind == "exit" and explicit.exit_code == 143)
+    assert(signal.kind == "signal" and signal.signal == 15)
+    local bounded = must(
+        server
+            :run_program({ "/bin/sh", "-c", "printf '%080d\\n' 0" }, { max_output_bytes = 10 })
+            :await()
+    )
+    assert(bounded.output.bytes == ("0"):rep(10))
+    assert(bounded.output.dropped_bytes == 72 and bounded.output.truncated)
+    local screen = must(bounded.screen, bounded.screen_error)
+    assert(not bounded.output.complete and screen.truncated)
+end
+
+local function client_directory(server)
+    local previous = assert(uv.cwd())
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    assert(uv.chdir(directory))
+    local result, err = server:run_program({ "/bin/true" }):await()
+    assert(uv.chdir(previous))
+    assert(result and result.exit_code == 0, tostring(err))
+end
+
+local function application_directory(server)
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/application"
+    assert(uv.fs_mkdir(directory, 448))
+    local result = must(server:run_program({ "/bin/pwd" }, { cwd = directory }):await())
+    assert(result.exit_code == 0 and result.output.complete)
+    assert(result.output.bytes == directory .. "\r\n", result.output.bytes)
+end
+
+local function admission(server)
+    local _, malformed = server:start_program({ [1] = "/bin/false", [3] = "hole" }):await()
+    assert(malformed and malformed.code == "invalid_argv" and malformed.effect == "not_sent")
+    local none, expired = server:run_program({ "/bin/false" }, { timeout = 0 }):await()
+    assert(not none and expired and expired.code == "deadline_exceeded")
+    local base = assert(os.getenv("LIBTMUX_PROGRAM_TEST_CWD"))
+    local literal = [=[# % "'; $(printf changed)]=] .. "\nfirst=second\n"
+    local environment = {
+        PROGRAM_LITERAL = literal,
+        PROGRAM_EMPTY = "",
+        PROGRAM_LARGE = ("L"):rep(65536),
+        PROGRAM_AUX = ("A"):rep(16384),
+        LUA_INIT = "@/guest-config/unused-by-sh.lua",
+    }
+    local guest = server:run_program({
+        "/bin/sh",
+        "-c",
+        [[test "$PWD" = "$1" && test "$2" = "$PROGRAM_LITERAL" &&
+test -z "$3" && test "$#" -eq 3 &&
+test -z "${LIBTMUX_LUA_PROGRAM_TOKEN+x}" && test -z "${LIBTMUX_LUA_PROGRAM_CPATH+x}" &&
+test -n "$TMUX" && test -n "$TMUX_PANE" && test -n "$TERM" &&
+test "${PROGRAM_EMPTY+x}" = x && test -z "$PROGRAM_EMPTY" &&
+test "${#PROGRAM_LARGE}" -eq 65536 && test "${#PROGRAM_AUX}" -eq 16384 &&
+test "$LUA_INIT" = "@/guest-config/unused-by-sh.lua"
+]],
+        "sh",
+        base,
+        literal,
+        "",
+    }, { cwd = base, environment = environment })
+    environment.LUA_INIT, environment.PROGRAM_LITERAL, environment.PROGRAM_EMPTY =
+        nil, "changed", "changed"
+    local result = must(guest:await())
+    assert(result.kind == "exit" and result.exit_code == 0)
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local executable = directory .. "/program-guest-path"
+    local output = assert(io.open(executable, "w"))
+    assert(output:write("#!/bin/sh\nprintf 'guest-path\\n'\n"))
+    assert(output:close())
+    assert(uv.fs_chmod(executable, 448))
+    local lookup = must(server
+        :run_program({ "program-guest-path" }, {
+            environment = { PATH = directory },
+        })
+        :await())
+    assert(lookup.kind == "exit" and lookup.exit_code == 0)
+    assert(lookup.output.bytes == "guest-path\r\n")
+    local invalid, oversized = server
+        :run_program({ "/bin/false" }, {
+            environment = { PROGRAM_LARGE = ("L"):rep(65537) },
+        })
+        :await()
+    assert(not invalid and oversized and oversized.code == "invalid_options")
+    local bad, spawn = server:start_program({ "/missing-libtmux-program-executable" }):await()
+    assert(not bad and spawn and spawn.code == "spawn_failed")
+end
+
+local function stopping(server)
+    local action =
+        must(server:start_program({ "/bin/sh", "-c", "IFS= read -r line; exit 91" }):await())
+    local stopped = must(action:stop():await())
+    assert(stopped.kind == "signal" and (stopped.signal == 15 or stopped.signal == 9))
+    assert(stopped.cleanup.pane_closed, tostring(stopped.cleanup_error))
+    assert(must(action:wait():await()).signal == stopped.signal)
+end
+
+local function poll(check)
+    local deadline = uv.hrtime() + 2e9
+    repeat
+        local value = check()
+        if value then
+            return value
+        end
+    until uv.hrtime() >= deadline
+    error("program state did not become ready", 0)
+end
+
+local function operator_stop(server)
+    local mode = assert(os.getenv("LIBTMUX_PROGRAM_OPERATOR_MODE"))
+    local receipt = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/operator-exit"
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            [[trap 'printf "31\n" > "$1"; exit 31' HUP
+trap 'printf "29\n" > "$1"; exit 29' TERM
+printf 'before operator stop\n'
+IFS= read -r input
+printf '37\n' > "$1"
+exit 37]],
+            "sh",
+            receipt,
+        })
+        :await())
+    poll(function()
+        local screen = must(program:screen():await())
+        return screen.bytes:find("before operator stop\n", 1, true)
+    end)
+
+    local waiting = program:wait({ timeout = 3000 })
+    must(server:command({ "display-message", "-p", "wait active" }):await())
+    assert(not waiting:is_settled())
+    io.stdout:write("operator-wait: ", program:reference().session_id, "\n")
+    io.stdout:flush()
+
+    local result = must(waiting:await())
+    assert(waiting:is_retired())
+    local output = must(result.output)
+    local cleanup = must(result.cleanup)
+    local cleanup_error = result.cleanup_error and result.cleanup_error.code
+    local expected_cleanup_error
+    if result.kind == "unknown" then
+        expected_cleanup_error = "program_unknown"
+    elseif mode == "server" then
+        expected_cleanup_error = "stale_generation"
+    end
+    assert(
+        output.complete == false and cleanup_error == expected_cleanup_error,
+        ("output.complete=%s, cleanup_error=%s"):format(
+            tostring(output.complete),
+            tostring(result.cleanup_error)
+        )
+    )
+    assert(output.bytes == "before operator stop\r\n")
+    assert(output.error and output.error.code == "output_gap")
+    assert(not result.screen)
+    assert(cleanup.pane_closed == (mode == "session"))
+    if result.kind == "exit" then
+        local file = assert(io.open(receipt, "r"))
+        local exit = tonumber(file:read("*l"))
+        file:close()
+        assert(exit == 29 or exit == 31 or exit == 37)
+        assert(result.exit_code == exit and not result.signal and not result.error)
+    elseif result.kind == "signal" then
+        assert(result.signal == 1 or result.signal == 9 or result.signal == 15)
+        assert(not result.exit_code and not result.error)
+    else
+        assert(result.kind == "unknown" and result.error and result.error.code == "program_unknown")
+        assert(not result.exit_code and not result.signal)
+    end
+    local saved = must(program:wait():await())
+    assert(
+        saved.kind == result.kind
+            and saved.exit_code == result.exit_code
+            and saved.signal == result.signal
+    )
+end
+
+local function running_pane(server)
+    local listed = must(server
+        :command({
+            "list-panes",
+            "-a",
+            "-F",
+            "#{pane_id} #{session_name}",
+        })
+        :await())
+    return listed.stdout:match("(%%%d+) libtmux%-program%-%x+\n")
+end
+
+local function shell_word(value)
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+local function setup_cancel(server)
+    local path = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local lua = assert(os.getenv("LIBTMUX_TEST_LUA"))
+    local cpath = os.getenv("LIBTMUX_TEST_LUA_CPATH") or package.cpath
+    local wrapper, accepted, ran = path .. "/delayed-lua", path .. "/accepted", path .. "/ran"
+    local out = assert(io.open(wrapper, "w"))
+    assert(
+        out:write(
+            "#!/bin/sh\n",
+            "export LUA_CPATH=",
+            shell_word(cpath),
+            "\n",
+            'if [ "$2" = status ]; then\n',
+            "  : > ",
+            shell_word(accepted),
+            "\n",
+            "  /bin/sleep 0.4\n",
+            "fi\n",
+            "exec ",
+            shell_word(lua),
+            ' "$@"\n'
+        )
+    )
+    assert(out:close())
+    assert(uv.fs_chmod(wrapper, 448))
+    local start = server:start_program({
+        "/bin/sh",
+        "-c",
+        'printf "launched" > "$1"',
+        "sh",
+        ran,
+    }, { lua = wrapper, startup_timeout = 2000 })
+    poll(function()
+        return running_pane(server) and uv.fs_stat(accepted)
+    end)
+    assert(start:cancel())
+    local value, cancelled = start:await()
+    assert(not value and cancelled and cancelled.code == "cancelled")
+    poll(function()
+        running_pane(server)
+        return start:is_retired()
+    end)
+    assert(not uv.fs_stat(ran), "the program received a launch grant after cancellation")
+    assert(not running_pane(server), "startup retired before clearing the accepted pane")
+    assert(not cancelled.cleanup_error, tostring(cancelled.cleanup_error))
+end
+
+local function cancellation(server)
+    local run = server:run_program({
+        "/bin/sh",
+        "-c",
+        [[trap '' TERM
+printf 'actual-start:%s\n' "$$"
+IFS= read -r hold]],
+    })
+    local child = poll(function()
+        local pane_id = running_pane(server)
+        if pane_id then
+            local capture = must(server:command({ "capture-pane", "-pt", pane_id }):await())
+            return tonumber(capture.stdout:match("actual%-start:(%d+)"))
+        end
+    end)
+    assert(run:cancel())
+    local value, cancelled = run:await()
+    assert(not value and cancelled and cancelled.code == "cancelled")
+    assert(not run:is_retired() or not uv.kill(child, 0), "run retired before the program left")
+    poll(function()
+        must(server:command({ "display-message", "-p", "joining" }):await())
+        return run:is_retired()
+    end)
+    assert(not uv.kill(child, 0), "run retired without reaping its program")
+    assert(not running_pane(server), "run retired before closing its owned pane")
+    assert(not cancelled.cleanup_error, tostring(cancelled.cleanup_error))
+end
+
+local function replacement(server)
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            "IFS= read -r input; exit 91",
+        })
+        :await())
+    local pane_id = program:reference().pane_id
+    must(server
+        :command({
+            "respawn-pane",
+            "-k",
+            "-t",
+            pane_id,
+            "--",
+            "/bin/sh",
+            "-c",
+            [[printf 'replacement-ready\n'
+IFS= read -r line
+printf 'replacement-got:[%s]\n' "$line"
+IFS= read -r hold]],
+        })
+        :await())
+    local _, refused = program:send_text("old-owner-input"):await()
+    assert(refused and (refused.code == "program_replaced" or refused.code == "program_closed"))
+    local finished = must(program:stop({ timeout = 2400 }):await())
+    assert(finished.kind ~= "exit" or finished.exit_code == 91)
+    assert(not finished.cleanup.pane_closed)
+    assert(finished.cleanup_error)
+    local capture = must(server:command({ "capture-pane", "-pt", pane_id }):await())
+    assert(capture.stdout:find("replacement-ready", 1, true))
+    assert(not capture.stdout:find("old-owner-input", 1, true))
+    must(server:command({ "kill-pane", "-t", pane_id }):await())
+end
+
+local function pressure(server)
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            [[IFS= read -r key
+/usr/bin/head -c 524288 /dev/zero
+printf 'app-end\n'
+exit 17]],
+        }, { max_output_bytes = 32768 })
+        :await())
+    local wait = program:wait({ timeout = 2000 })
+    must(program:send_keys({ "Enter" }):await())
+    local other = must(server:command({ "display-message", "-p", "other work" }):await())
+    assert(other.stdout == "other work\n")
+    local result = must(wait:await())
+    assert(result.exit_code == 17)
+    assert(result.output.bytes == "\r\n" .. ("\000"):rep(32766))
+    assert(result.output.truncated and not result.output.complete and not result.output.error)
+    assert(result.output.dropped_bytes == 524288 + 2 + #"app-end\r\n" - 32768)
+    local sample = must(result.screen, result.screen_error)
+    assert(sample.bytes:find("app-end", 1, true))
+    assert(result.cleanup.pane_closed)
+end
+
+local function closing(server)
+    local argv = { "/bin/sh", "-c", "IFS= read -r input" }
+    local one = must(server:start_program(argv):await())
+    local two = must(server:start_program(argv):await())
+    must(server:close():await())
+    assert(must(one:wait():await()).cleanup.pane_closed)
+    assert(must(two:wait():await()).cleanup.pane_closed)
+end
+
+local function tree_requirement(server)
+    local path = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/tree-launched"
+    local run, refusal = server
+        :run_program({
+            "/bin/sh",
+            "-c",
+            'printf "tree-run" > "$1"; exit 37',
+            "sh",
+            path,
+        }, { require_tree = true })
+        :await()
+    if refusal then
+        assert(refusal.code == "unsupported" and refusal.cleanup_scope == "direct")
+        assert(not uv.fs_stat(path), "the program ran before tree cleanup was verified")
+        assert(not refusal.cleanup_error, tostring(refusal.cleanup_error))
+    else
+        assert(run and run.exit_code == 37 and run.cleanup.scope == "tree")
+        assert(uv.fs_stat(path))
+    end
+end
+
+local cases = {
+    client_directory = client_directory,
+    application_directory = application_directory,
+    interactive = interactive,
+    noninteractive = noninteractive,
+    admission = admission,
+    stopping = stopping,
+    operator_stop = operator_stop,
+    cancellation = cancellation,
+    replacement = replacement,
+    setup_cancel = setup_cancel,
+    pressure = pressure,
+    closing = closing,
+    tree_requirement = tree_requirement,
+}
+
+local function work(runtime)
+    local server = must(runtime
+        :connect({
+            binary = assert(os.getenv("TMUX_BIN")),
+            socket_path = assert(os.getenv("TMUX_SOCKET")),
+        })
+        :await())
+    assert(cases[test_case])(server)
+    must(server:close():await())
+    return "public owned program passed"
+end
+
+if host then
+    adapter.start(work, function(value, err)
+        if err then
+            io.stderr:write(tostring(err), "\n")
+            host.cmd("cquit 1")
+        else
+            print(value)
+            host.cmd("qall!")
+        end
+    end)
+else
+    print(must(adapter.run(work)))
+end

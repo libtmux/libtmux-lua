@@ -1,5 +1,8 @@
 # Ask how a pane job ended
 
+Use the [owned Program API](../../../docs/programs.md) in an application.
+This checkout experiment shows the earlier status receipt on its own.
+
 A build runner can use the exit of the command it launched to decide whether
 to publish an artifact. This checkout experiment gets that exit even after
 tmux removes the pane.
@@ -39,7 +42,7 @@ shell and give different reports.
 ```console
 $ lua examples/concepts/program_exit/run.lua --screen --input 'build next' \
     -- /bin/sh -c 'test -t 0 && test -t 1 && test -t 2 && read -r line &&
-    test "$line" = "build next" && printf "%s\n" "$line"'
+    test "$line" = "build next" && printf "reply: [%s]\n" "$line"'
 ```
 
 `--input` types one line and Enter. If the pane closes during the send, the
@@ -58,10 +61,17 @@ only to the supervisor that presents the identity passed in the initial
 pane's environment. tmux can replay the argv on respawn. The environment
 identity belongs to the initial launch and is removed before the child runs.
 
-The [Lua caller](run.lua) gets its job handle after the supervisor spawns the
-child and acknowledges startup. The adapter closes the channel and attempts
-to remove the unpublished pane after a failed launch. Startup without an
-acknowledgement within 750 ms returns an unknown result.
+Inside [`adapter.run`](run.lua), call `adapter.launch(runtime, session, argv)`
+with a dense list of strings. It checks the list before opening a channel
+and returns a job after the supervisor acknowledges that the child started.
+
+Call `job:wait(deadline):await()` to read the receipt. A build runner can
+publish when `receipt.kind == "exit"` and `receipt.number == 0`.
+The deadline is in absolute monotonic milliseconds.
+
+The adapter closes the channel and attempts to remove the unpublished pane
+after a failed launch. Startup without an acknowledgement within 750 ms
+returns an unknown result.
 
 The supervisor reports the direct child's exit or signal from its process
 exit callback. Losing the connection before a complete receipt gives an

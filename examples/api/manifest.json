@@ -154,6 +154,22 @@
       "stdout": "lua capture ready\n"
     },
     {
+      "id": "owned_program",
+      "symbols": [
+        "libtmux.Server:start_program",
+        "libtmux.Server:run_program",
+        "libtmux.Program:send_text",
+        "libtmux.Program:send_keys",
+        "libtmux.Program:wait",
+        "libtmux.Program:reference",
+        "libtmux.Program:stop",
+        "libtmux.Program:screen"
+      ],
+      "file": "examples/api/owned_program.lua",
+      "description": "Read a calculator result, stop an interactive program, and inspect its final terminal output.",
+      "stdout": "answer=42 (exit 7)\nreceived: [draft] (signal 15, pane closed)\ndeadline_exceeded, pane closed\n"
+    },
+    {
       "id": "wait_for_text",
       "symbols": [
         "libtmux.Pane:wait_for_text"

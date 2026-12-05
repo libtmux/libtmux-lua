@@ -14,6 +14,7 @@ local process = require("libtmux._internal.process")
 local domain = require("libtmux._internal.domain")
 local live_query = require("libtmux._internal.live_query")
 local observation = require("libtmux._internal.observation")
+local program = require("libtmux._internal.program")
 local M, Server = {}, {}
 -- Live objects own state; the registry must not root returned-request cycles on Lua 5.1.
 local servers = setmetatable({}, { __mode = "kv" })
@@ -512,14 +513,23 @@ function Server:batch(commands, options)
     return execute(self, "batch", commands, options)
 end
 
+function Server:start_program(argv, options)
+    return program.start(servers[self], argv, options)
+end
+
+function Server:run_program(argv, options)
+    return program.run(servers[self], argv, options)
+end
+
 --- Close owned connections; the selected tmux daemon remains running.
 function Server:close()
     local state = servers[self]
     state.closed = true
-    return state.bound:close()
+    return program.close_server(state)
 end
 
 function M.connect(runtime, options)
+    program.bind(runtime)
     local copied, validation_error = connection_options(options)
     local context = { operation = "connect" }
     if copied and copied.binary == nil then
@@ -1073,6 +1083,7 @@ local function scope_guard(state)
 end
 
 local function prepare_start(runtime, options, operation)
+    program.bind(runtime)
     local copied, err = start_options(options)
     if copied then
         if copied.binary == nil then
@@ -1270,7 +1281,8 @@ end
 --- the runtime ran for you that finds a `leaked_server` or `stop_failed` fails
 --- the run with `cleanup_failed`.
 ---
---- `libtmux.Server:close` on `server` still only releases the handle.
+--- `libtmux.Server:close` stops programs owned by `server` and releases
+--- the handle. The private daemon keeps running until `stop`.
 ---@class libtmux.OwnedServer
 ---@field server libtmux.Server
 ---@field socket_path string The private socket.
@@ -1417,6 +1429,15 @@ end
 ---
 --- `Server:new_session`, `Server:switch_client` and `Server:detach_client`
 ---
+--- **Running terminal programs.** `Server:start_program` launches literal
+--- argv in a dedicated pane and resolves to a `libtmux.Program` for input,
+--- screen capture and waiting. `Server:run_program` owns the run and
+--- resolves to a `libtmux.ProgramResult` with the termination outcome,
+--- bounded output and pane cleanup status.
+---
+--- `Server:start_program`, `Server:run_program`, `libtmux.Program:wait` and
+--- `libtmux.Program:stop`
+---
 --- **Options and hooks.** `Server:get_option`, `Server:list_options`,
 --- `Server:set_option` and `Server:unset_option` address the server's own
 --- options; pass `scope = "global_session"` or `"global_window"` for tmux's
@@ -1435,14 +1456,14 @@ end
 --- **Everything else tmux keeps.** Paste buffers, always by explicit name:
 --- `Server:set_buffer` stores bytes, `Server:show_buffer` reads them back and
 --- `Server:delete_buffer` removes the buffer. None infers the most recent
---- buffer. Key bindings, configuration files, shell jobs and wait-for channels
---- have no method here; reach them through `Server:command`.
+--- buffer. Key bindings, configuration files, `run-shell` jobs and wait-for
+--- channels use `Server:command`.
 ---
 --- `Server:set_buffer`, `Server:show_buffer`, `Server:delete_buffer` and
 --- `Server:command`
 ---
---- **Things that need a terminal.** None. The luv and Neovim adapters do not
---- own an interactive terminal, so `libtmux.Session:attach` returns
+--- **Attaching a client.** `libtmux.Session:attach` requires a host terminal.
+--- With the luv and Neovim adapters, this request returns
 --- `unsupported_tty`.
 ---
 --- `libtmux.Session:attach`
@@ -1531,6 +1552,13 @@ end
 --- options?:libtmux.CommandOptions):libtmux.Request<libtmux.CommandResult>
 ---@field batch fun(self:libtmux.Server, commands:string[][],
 --- options?:libtmux.CommandBatchOptions):libtmux.Request<libtmux.CommandOutcome[]>
+--- Resolves to a Program after the executable has started in its tmux pane.
+---@field start_program fun(self:libtmux.Server,argv:string[],
+--- options?:libtmux.ProgramOptions):libtmux.Request<libtmux.Program>
+--- Resolves to the application's result after cleanup. A nonzero exit
+--- is reported in that result.
+---@field run_program fun(self:libtmux.Server,argv:string[],
+--- options?:libtmux.ProgramOptions):libtmux.Request<libtmux.ProgramResult>
 ---@field snapshot fun(self:libtmux.Server,
 --- options?:libtmux.SnapshotOptions):libtmux.Request<libtmux.Snapshot>
 ---@field close fun(self:libtmux.Server):libtmux.Request<boolean>

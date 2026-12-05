@@ -2,11 +2,11 @@
 local test = require("luaunit")
 local child = require("tests.support.child")
 local fixture = require("tests.support.fixture")
+local sandbox = require("tests.support.sandbox")
+local sandbox_host = require("tests.support.sandbox_host")
 local files = require("support.files")
 local fs = require("support.fs")
 local repo = require("support.repo")
-local sandbox = require("tests.support.sandbox")
-local sandbox_host = require("tests.support.sandbox_host")
 local uv = require("support.uv")
 local M = {}
 
@@ -37,7 +37,7 @@ local function snapshot_example()
     return nvim("--cmd", "set runtimepath+=.", "-c", "luafile tests/support/nvim_example.lua")
 end
 
-local function release_snapshot(root, binary, ok, failure)
+local function release_example(root, binary, ok, failure)
     local released = sandbox_host.release(root, binary)
     fixture.settle(ok, failure, #released.leaked == 0, sandbox_host.describe(released, root))
 end
@@ -55,23 +55,29 @@ function M.test_nvim_borrows_loop_and_preserves_unrelated_handle()
     test.assertStrContains(result.stdout .. result.stderr, "Neovim runtime smoke PASS")
 end
 
-function M.test_neovim_example_starts_its_own_server_and_reports_the_pane_count()
-    -- Short and under /tmp: the example's private directory must fit a socket path.
+local function check_nvim_example(argv, stdout, timeout)
+    local tmux = fixture.tmux()
     local root = fs.mkdtemp(sandbox.PREFIX)
-    local bin = fs.mkdtemp("libtmux-lua-")
-    local binary = fixture.tmux()
+    local sockets, bin = root .. "/sockets", root .. "/bin"
     local ok, failure = pcall(function()
-        -- Put the selected build on the PATH the example inherits.
-        assert(uv.fs_symlink(binary, bin .. "/tmux"))
-        local env =
-            nvim_environment({ TMPDIR = root, PATH = bin .. ":" .. (os.getenv("PATH") or "") })
-        local result = run(snapshot_example(), env, 3)
+        fs.mkdir_p(sockets)
+        fs.mkdir_p(bin)
+        assert(uv.fs_symlink(tmux, bin .. "/tmux"))
+        local env = nvim_environment({
+            TMPDIR = sockets,
+            TMUX_BIN = tmux,
+            PATH = bin .. ":" .. (os.getenv("PATH") or ""),
+        })
+        local result = run(argv, env, timeout)
         test.assertEquals(result.code, 0, result.stdout .. result.stderr)
-        test.assertEquals(result.stdout, "Panes: 1\n")
-        test.assertEquals(fs.list(root), {}, "the example left its server directory")
+        test.assertEquals(result.stdout, stdout)
+        test.assertEquals(fs.list(sockets), {}, "the example left its server directory")
     end)
-    fs.remove_tree(bin)
-    release_snapshot(root, binary, ok, failure)
+    release_example(root, tmux, ok, failure)
+end
+
+function M.test_neovim_example_starts_its_own_server_and_reports_the_pane_count()
+    check_nvim_example(snapshot_example(), "Panes: 1\n", 3)
 end
 
 -- A snapshot command records the owned processes, then waits indefinitely on the FIFO.
@@ -168,8 +174,19 @@ function M.test_neovim_example_watchdog_retires_the_daemon_and_pane()
         test.assertNil(fs.stat(socket), "the watchdog left its socket")
     end)
     local retired, retire_error = pcall(retire_snapshot_program, program, fifo, writer, receipt)
-    local released, release_error = pcall(release_snapshot, root, binary, retired, retire_error)
+    local released, release_error = pcall(release_example, root, binary, retired, retire_error)
     fixture.settle(ok, failure, released, release_error)
+end
+
+function M.test_neovim_program_example()
+    local manifest = require("docs.api_examples").load_examples(repo.root)
+    for _, example in ipairs(manifest.examples) do
+        if example.id == "owned_program" then
+            check_nvim_example(nvim("-l", example.file), example.stdout, 30)
+            return
+        end
+    end
+    error("the Program example is missing from the manifest", 0)
 end
 
 function M.test_neovim_quick_start_calculates_the_requested_sum()
