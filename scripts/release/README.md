@@ -7,7 +7,7 @@ the Publish workflow only, publishes the verified artifacts. `prepare`,
 | Command | Does |
 | --- | --- |
 | `prepare VERSION` | Writes `release.json`, `libtmux._VERSION`, the versioned rockspec (from `luarocks new_version`, formatted by StyLua) and the changelog heading. |
-| `prepare --check` | Reports drift between those files and the version `release.json` names, and changes nothing. |
+| `prepare --check` | Checks the version in `release.json`. When its release tag exists locally, the versioned rockspec must match the file at that tag byte for byte. An untagged candidate takes its module list from the development rockspec. |
 | `changelogs` | Requires CHANGES.md to open with the rock's name and hold an `## Unreleased` section. |
 | `verify --event FILE --commit SHA` | The publication guard: a canonical tag push, a clean checkout of the tested commit on `origin/master`, and, with `--artifacts DIR`, the retained artifacts' checksums. |
 | `upload --artifacts DIR` | Runs `luarocks upload` for the candidate's rockspec and source rock, with the temporary key in `LUAROCKS_API_KEY`. It stops before `luarocks` runs when the key is empty. |
@@ -30,6 +30,14 @@ Run from the repository root, with `luarocks` and `stylua` on `PATH`:
 
 ```console
 $ luajit scripts/release/main.lua prepare --check
+```
+
+If a shallow or `--no-tags` clone lacks a published version's tag, fetch
+it from the project remote before checking the rockspec. For `0.1.1-1`
+with the project remote named `origin`, fetch `v0.1.1`.
+
+```console
+$ git fetch --no-tags origin tag v0.1.1
 ```
 
 Run the tests:

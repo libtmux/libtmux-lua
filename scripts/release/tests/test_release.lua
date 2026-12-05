@@ -345,10 +345,25 @@ end
 
 function M.test_a_tagged_release_rockspec_that_would_change_is_refused()
     with_release_checkout(function(directory)
-        write(directory, "rockspecs/libtmux-0.1.1-1.rockspec", "-- hand edited\n")
-        local ok, failure = prepare(directory, "0.1.1-1")
+        local development = "rockspecs/libtmux-scm-1.rockspec"
+        local changed, count = files
+            .read(directory .. "/" .. development)
+            :gsub('summary = "[^"]+"', 'summary = "Upcoming API"')
+        test.assertEquals(count, 1)
+        write(directory, development, changed)
+        local version = "0.1.1-1"
+        test.assertTrue(prepare(directory, version, true))
+
+        local published = "rockspecs/libtmux-" .. version .. ".rockspec"
+        local changed_spec = release.prepared_spec(directory, version)
+        write(directory, published, changed_spec)
+        local checked, drift = prepare(directory, version, true)
+        test.assertFalse(checked)
+        test.assertStrContains(tostring(drift), published)
+        local ok, failure = prepare(directory, version)
         test.assertFalse(ok)
         test.assertStrContains(tostring(failure), "tagged release rockspec would change")
+        test.assertEquals(files.read(directory .. "/" .. published), changed_spec)
     end)
 end
 
