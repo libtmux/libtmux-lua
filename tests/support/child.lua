@@ -247,12 +247,14 @@ function Child:wait(seconds)
     end, seconds)
 end
 
---- Waits until the predicate accepts the output that arrives after this call.
+--- Waits until the predicate accepts output after the given byte offset, or after this call
+--- when no offset is given.
 ---@param accept fun(fresh: string): boolean
 ---@param seconds number
+---@param after? integer
 ---@return boolean
-function Child:expect(accept, seconds)
-    local start = #self:output()
+function Child:expect(accept, seconds, after)
+    local start = after or #self:output()
     return M.pump(function()
         return accept(self:output():sub(start + 1))
     end, seconds)
