@@ -28,34 +28,36 @@ end)
 fixture.each_host(M, "post_exit_drain_leaves_descendant_for_its_owner", function(host)
     local directory = fs.mkdtemp("libtmux-lua-process-")
     local fifo, pidfile = directory .. "/release", directory .. "/descendant.pid"
-    child.mkfifo(fifo)
-    local pid
+    local writer
     local ok, failure = pcall(function()
+        child.mkfifo(fifo)
+        writer = assert(uv.fs_open(fifo, "r+", 448))
         local result = run_case("drain", host, {
             LIBTMUX_RELEASE_FIFO = fifo,
             LIBTMUX_DESCENDANT_PID = pidfile,
         })
-        pid = tonumber(result:match("descendant (%d+)"))
+        local pid = tonumber(result:match("descendant (%d+)"))
         test.assertNotNil(pid, result)
         test.assertEquals(pid, tonumber(files.read(pidfile)))
         test.assertTrue(child.alive(assert(pid)), "the descendant did not outlive its parent")
     end)
-    -- Release the descendant whatever happened, and prove it goes.
-    local release = assert(uv.fs_open(fifo, "r+", 448))
-    uv.fs_write(release, "x")
-    uv.fs_close(release)
-    if not pid and fs.stat(pidfile) then
-        pid = tonumber(files.read(pidfile))
-    end
-    local left = pid and child.wait_gone({ pid }, fixture.DEADLINE) or {}
-    if #left > 0 then
-        uv.kill(pid, "sigkill")
-    end
-    fs.remove_tree(directory)
-    if not ok then
-        error(failure, 0)
-    end
-    test.assertEquals(left, {}, "owned descendant failed to exit after FIFO release")
+    local retired, retire_error = pcall(function()
+        if writer then
+            local unlinked, unlink_error = uv.fs_unlink(fifo)
+            local closed, close_error = uv.fs_close(writer)
+            assert(unlinked, unlink_error)
+            assert(closed, close_error)
+        end
+        if fs.is_file(pidfile) then
+            local pid = tonumber(files.read(pidfile))
+            if pid then
+                local left = child.wait_gone({ pid }, fixture.DEADLINE)
+                test.assertEquals(left, {}, "owned descendant failed to exit after FIFO release")
+            end
+        end
+        fs.remove_tree(directory)
+    end)
+    fixture.settle(ok, failure, retired, retire_error)
 end)
 
 return M

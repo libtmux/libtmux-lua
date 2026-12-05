@@ -5,8 +5,9 @@
 --                                      to standard error
 --   process.lua partial                writes "partial" and exits with status 17
 --   process.lua drain                  exits at once and leaves a descendant that holds standard
---                                      output until LIBTMUX_RELEASE_FIFO is written to
--- The descendant records its pid in LIBTMUX_DESCENDANT_PID and writes it to standard output.
+--                                      output until its owner closes LIBTMUX_RELEASE_FIFO
+-- The launcher reports the descendant's pid before it exits, both in LIBTMUX_DESCENDANT_PID and
+-- on standard output.
 -- Neovim starts its children without LUA_CPATH, so the tests pass it on under another name.
 local cpath = os.getenv("LIBTMUX_TEST_LUA_CPATH")
 if cpath then
@@ -31,26 +32,23 @@ elseif mode == "partial" then
     io.stdout:flush()
     os.exit(17)
 elseif mode == "drain" then
-    local handle, failure = uv.spawn(arg[-1], {
-        args = { arg[0], "descendant" },
-        stdio = { 0, 1, 2 },
+    -- Pass an open reader so the owner can release it before cat is scheduled.
+    local record = assert(io.open(assert(os.getenv("LIBTMUX_DESCENDANT_PID")), "w"))
+    local release = assert(uv.fs_open(assert(os.getenv("LIBTMUX_RELEASE_FIFO")), "r", 0))
+    local handle, pid = uv.spawn("/bin/cat", {
+        stdio = { release, 1, 2 },
         detached = true,
     }, function() end)
-    assert(handle, failure)
+    assert(uv.fs_close(release))
+    assert(handle, pid)
     handle:unref()
-    os.exit(0)
-elseif mode == "descendant" then
     -- luv returns the pid as a float, which Lua 5.4 and later print with a trailing ".0".
-    local pid = ("%d"):format(uv.os_getpid())
-    local record = assert(io.open(assert(os.getenv("LIBTMUX_DESCENDANT_PID")), "w"))
-    record:write(pid)
-    record:close()
-    io.stdout:write(pid, "\n")
+    local text = ("%d"):format(pid)
+    assert(record:write(text))
+    assert(record:close())
+    io.stdout:write(text, "\n")
     io.stdout:flush()
-    -- Opening a FIFO for reading waits for its writer.
-    local release = assert(io.open(assert(os.getenv("LIBTMUX_RELEASE_FIFO")), "rb"))
-    local _ = release:read(1)
-    release:close()
+    os.exit(0)
 else
     error("unknown program " .. tostring(mode))
 end
