@@ -30,6 +30,8 @@ Notable changes to `libtmux`.
   read. (#136)
 - Examples: The capture example reads its command's reply when the shell
   prints its first prompt after input begins. (#143)
+- Runtime: A version refusal during `start_server` or `with_server` stops the
+  newly started private daemon when it can be reached. (#132)
 
 ## 0.1.1-1 (2026-11-01)
 
