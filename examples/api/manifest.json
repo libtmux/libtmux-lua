@@ -124,6 +124,17 @@
       "stdout": "matched: demo\n"
     },
     {
+      "id": "read_pane_line",
+      "symbols": [
+        "libtmux.Observation:watch_pane_lines",
+        "libtmux.LineWatch:next"
+      ],
+      "file": "examples/api/read_pane_line.lua",
+      "description": "Send a request to a pane and wait five seconds for a complete result line.",
+      "min_tmux": "3.7",
+      "stdout": "result=42\n"
+    },
+    {
       "id": "send_keys",
       "symbols": [
         "libtmux.Pane:send_text",
