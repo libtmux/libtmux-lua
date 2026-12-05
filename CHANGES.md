@@ -4,6 +4,9 @@ Notable changes to `libtmux`.
 
 ## Unreleased
 
+- Docs: the README starts with a calculator in a private tmux pane. Run it
+  from standalone Lua or Neovim and read the reply over control mode.
+
 - Runtime: `Runtime:start_server` starts a private tmux server and resolves to
   an `OwnedServer` with its `server` handle, its `socket_path` and `stop()`.
   The server lives in a new directory under `root` (the system temporary
