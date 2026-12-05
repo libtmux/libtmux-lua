@@ -106,6 +106,18 @@ Event fields:
   other field behavior show in the values. Closing a format watch unregisters
   it.
 
+Capture the pane to read text already on screen. To read the next answer,
+open a watch before sending the question. If you send `sum 19 23`, wait
+for the program's `result=42` line. The terminal can echo `sum 19 23`
+even while the program waits.
+
+One event can hold several lines or part of a UTF-8 character. For a
+line-based reply, collect bytes until `\n` and decode the complete line.
+A PTY with newline translation enabled sends `\r\n` for the program's
+`\n`. Strip the trailing `\r` when translating those line endings.
+Limit the bytes held for the next line and use one deadline for the
+whole wait. If the watch reports a gap, discard the unfinished line.
+
 ## Wait for a result line
 
 Open a line watch before sending the request. Give the read a literal reply
