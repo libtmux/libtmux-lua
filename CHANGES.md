@@ -22,6 +22,9 @@ Notable changes to `libtmux`.
 - Docs: the README shows `Pane:resize` and `Window:resize` with a new tested
   program, `examples/api/resize.lua`, and links the kill, option and hook
   methods.
+- `luajit scripts/check/check.lua package` and `luajit scripts/package/main.lua`
+  now build and install the checkout's SCM rock and run its examples. Use
+  `luajit scripts/package/main.lua --release` to check the numbered rock.
 
 ## 0.1.1-1 (2026-11-01)
 
