@@ -792,6 +792,8 @@ To install the checkout as a rock, follow the [shell quick start](#quick-start).
 
 ## What it leaves out
 
+- **An MCP server.** To control tmux from an MCP client, follow the
+  [Python `libtmux-mcp` setup guide][mcp-clients].
 - **Starting a server on connect.** [`Runtime:connect`][ref-runtime-connect]
   never starts one; [`start_server`][guide-start-server] does. Without
   `socket_path`, `LIBTMUX_SOCKET_PATH` or `LIBTMUX_SOCKET` picks the server.
@@ -844,6 +846,7 @@ Part of the [libtmux.org](https://libtmux.org/) family alongside Python
 [guide-start-server]: docs/runtime.md#start-a-private-server
 [libtmux-gh]: https://github.com/libtmux
 [luarocks-libtmux]: https://luarocks.org/modules/tony/libtmux
+[mcp-clients]: https://libtmux-mcp.git-pull.com/clients/
 [pkg-libtmux]: https://github.com/libtmux/libtmux-lua/tree/master/lua/libtmux
 [python-libtmux]: https://github.com/tmux-python/libtmux
 [ref-capture-text]: https://libtmux.org/en/lua/latest/reference/libtmux-capture-text/

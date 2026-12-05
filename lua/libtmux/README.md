@@ -209,6 +209,8 @@ of a table. The [query guide][guide-query] lists the criteria both accept.
 
 ## What it leaves out
 
+- **An MCP server.** To control tmux from an MCP client, follow the
+  [Python `libtmux-mcp` setup guide][mcp-clients].
 - **Starting a server on connect.** [`Runtime:connect`][ref-runtime-connect]
   never starts one; [`start_server`][guide-start-server] does. Without
   `socket_path`, `LIBTMUX_SOCKET_PATH` or `LIBTMUX_SOCKET` picks the server.
@@ -233,6 +235,7 @@ of a table. The [query guide][guide-query] lists the criteria both accept.
 [ex-setup]: https://github.com/libtmux/libtmux-lua/blob/master/examples/api/README.md
 [guide-query]: https://github.com/libtmux/libtmux-lua/blob/master/docs/query.md
 [guide-start-server]: https://github.com/libtmux/libtmux-lua/blob/master/docs/runtime.md#start-a-private-server
+[mcp-clients]: https://libtmux-mcp.git-pull.com/clients/
 [ref-concepts]: https://libtmux.org/en/lua/latest/concepts/server-session-window-pane/
 [ref-index]: https://libtmux.org/en/lua/latest/reference/
 [ref-luv-run]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-luv-run/
