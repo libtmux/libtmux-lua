@@ -24,6 +24,79 @@ local function find(records, name)
     error("missing listing entry: " .. name)
 end
 
+local function array_keys(session)
+    local name = "status-format"
+    local hook = "session-renamed"
+    local version = assert(os.getenv("TMUX_DAEMON_VERSION"))
+    if version ~= "3.8" and version ~= "next-3.9" then
+        rejected(session:get_option(name, { index = "qa" }), "invalid_index")
+        rejected(session:set_option(name, "value", { index = "qa" }), "invalid_index")
+        rejected(session:unset_option(name, { index = "qa" }), "invalid_index")
+        assert(must(session:get_option(name, { index = 0 }):await()).entries[1].index == 0)
+        return
+    end
+
+    local record = must(session:get_option(name, { index = 0 }):await())
+    assert(record.inherited and record.entries[1].value == "first")
+    record = must(session:get_option(name):await())
+    assert(record.present and record.inherited and #record.entries == 3)
+    assert(record.entries[1].index == 0 and record.entries[2].index == "qa")
+    assert(record.entries[3].index == "qa label" and record.entries[3].value == "spaced")
+    record = find(must(session:list_options():await()), name)
+    assert(record.entries[3].index == "qa label")
+    record = must(session:get_option(name, { index = "qa label" }):await())
+    assert(record.present and #record.entries == 1 and record.entries[1].value == "spaced")
+    record = must(session:get_option(name, { index = "absent" }):await())
+    assert(not record.present and #record.entries == 0)
+
+    local mixed = {
+        entries = {
+            { index = "qa label", value = "local" },
+            { index = 3, value = "third" },
+            { index = "qa", value = "" },
+        },
+    }
+    must(session:set_option(name, mixed):await())
+    must(session:set_option(name, " value", { index = "qa label", append = true }):await())
+    record = must(session:get_option(name):await())
+    assert(not record.inherited and #record.entries == 3 and record.entries[1].index == 3)
+    assert(record.entries[2].index == "qa" and record.entries[2].value == "")
+    assert(record.entries[3].index == "qa label" and record.entries[3].value == "local value")
+    rejected(
+        session:set_option(name, { entries = { mixed.entries[1], mixed.entries[1] } }),
+        "invalid_index"
+    )
+    rejected(session:unset_option(name, { index = "03" }), "invalid_index")
+    rejected(session:set_option(name, "value", { index = "bad]" }), "invalid_index")
+    must(session:unset_option(name, { index = "qa label" }):await())
+    record = must(session:get_option(name):await())
+    assert(#record.entries == 2 and record.entries[2].index == "qa")
+
+    for _, index in ipairs({ "qa\tlabel", "qa #{session_name}", "qa ##[tag", 4294967295 }) do
+        must(session:set_option(name, "literal", { index = index }):await())
+        record = must(session:get_option(name, { index = index }):await())
+        assert(record.present and record.entries[1].index == index)
+        assert(record.entries[1].value == "literal")
+        must(session:unset_option(name, { index = index }):await())
+        assert(not must(session:get_option(name, { index = index }):await()).present)
+    end
+
+    record = must(session:get_hook(hook, { index = "qa label" }):await())
+    assert(record.present and record.inherited)
+    assert(record.entries[1].source == "display-message -p inherited")
+    must(
+        session
+            :set_hook(hook, { source = "display-message -p local" }, { index = "qa label" })
+            :await()
+    )
+    record = find(must(session:list_hooks():await()), hook)
+    assert(#record.entries == 1 and record.entries[1].index == "qa label")
+    assert(record.entries[1].source == "display-message -p local")
+    must(session:unset_hook(hook, { index = "qa label" }):await())
+    record = must(session:get_hook(hook, { index = "qa label" }):await())
+    assert(not record.present and #record.entries == 0)
+end
+
 local function work(runtime)
     local server = must(runtime
         :connect({
@@ -143,6 +216,8 @@ local function work(runtime)
                 :set_option("window-status-format", original.value, { scope = "global_window" })
                 :await()
         )
+    elseif mode == "array_keys" then
+        array_keys(session)
     else
         local input = { commands = { { "set-option", "-t", sid, "@hook_value", literal } } }
         local request = session:set_hook("session-renamed", input, { index = 4 })

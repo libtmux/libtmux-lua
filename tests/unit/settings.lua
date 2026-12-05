@@ -187,4 +187,38 @@ function M.test_inherited_listing_bounds_count_all_native_rows()
     end)
 end
 
+function M.test_named_replacement_rejects_raw_keys_over_budget_before_sorting()
+    fixture("session", "3.8", function(state, run)
+        local input = {
+            entries = {
+                { index = string.rep("a", 524288), value = "first" },
+                { index = string.rep("b", 524289), value = "second" },
+            },
+        }
+        local sort = table.sort
+        local sorted = false
+        -- Observe replacement work and let the catalog sort its names normally.
+        -- luacheck: push ignore 122
+        ---@diagnostic disable-next-line: duplicate-set-field
+        table.sort = function(items, before)
+            if type(items[1]) == "table" and items[1].index == input.entries[1].index then
+                sorted = true
+                error("oversized array reached sorting", 0)
+            end
+            return sort(items, before)
+        end
+        local prepared, request = pcall(run, "option", "set", "status-format", input)
+        table.sort = sort
+        -- luacheck: pop
+
+        assert(prepared, request)
+        local value, err = request:await()
+        t.assertFalse(sorted, "oversized array reached sorting")
+        t.assertNil(value)
+        t.assertEquals(assert(err).code, "invalid_value")
+        t.assertEquals(err.effect, "not_sent")
+        t.assertEquals(#state.calls, 0)
+    end)
+end
+
 return M

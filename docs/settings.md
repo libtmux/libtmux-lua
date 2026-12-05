@@ -31,10 +31,12 @@ records sorted by name.
   change between them.
 - `present = false` tells absence from an empty string, `false` or an empty
   array.
-- Arrays return ordered `entries`, each with tmux's zero-based `index` and a
-  `value`. Indices can have gaps. The `index` read option picks one slot after
-  the whole array is read, so an absent slot (`present = false`, no entries)
-  differs from an empty string.
+- Arrays return ordered `entries`, each with an `index` and `value`. Numbered
+  slots are zero-based and can have gaps. On tmux 3.8 and supported later
+  versions, named slots have string indices and follow numbered slots in
+  byte order.
+- The `index` read option picks one slot after the whole array is read. An
+  absent slot (`present = false`, no entries) differs from an empty value.
 
 ## Change a setting
 
@@ -49,7 +51,10 @@ records sorted by name.
 
 Structure, types, bounds and scopes are checked before I/O.
 
-Arrays:
+The same `index` selects a slot for reading, writing or removing it. Use an
+integer for a numbered slot, up to 2,147,483,647 before tmux 3.8 and
+4,294,967,295 starting with 3.8. A named key is nonempty and contains no
+NUL or closing bracket. Use an integer for keys made entirely of ASCII digits.
 
 - `index` writes one slot.
 - `{ entries = { { index = 0, value = "first" }, ... } }` replaces a sparse
@@ -84,9 +89,10 @@ one of:
 
 Neither is evaluated as Lua.
 
-- `index` picks a built-in hook slot. Without one, setting a built-in hook
-  replaces its array with one program. `append = true` adds a program at the
-  first free slot; indexed append is rejected, since tmux replaces that slot.
+- `index` picks a built-in hook slot under the same rules as option arrays.
+  Without it, setting a built-in hook replaces its array with one program.
+  `append = true` adds a program at the first free numbered slot. Indexed
+  append is rejected, since tmux replaces that slot.
 - Invalid source can clear an existing array before tmux reports the error.
   Storing a hook is not transactional.
 
