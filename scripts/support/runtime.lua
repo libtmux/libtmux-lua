@@ -20,22 +20,31 @@ function M.clear_lua_variables(env)
     end
 end
 
+---@alias support.BootstrapCommand fun(argv: string[]): number, string
+
 ---@param path string
+---@param bootstrap? support.BootstrapCommand
 ---@return boolean
-local function is_executable_file(path)
-    return shell.run({ "test", "-x", path }) == 0 and shell.run({ "test", "!", "-d", path }) == 0
+local function is_executable_file(path, bootstrap)
+    if bootstrap then
+        return bootstrap({ "test", "-f", path }) == 0 and bootstrap({ "test", "-x", path }) == 0
+    end
+    local uv = require("support.uv")
+    local stat = uv.fs_stat(path)
+    return stat ~= nil and stat.type == "file" and uv.fs_access(path, "X") == true
 end
 
 --- The absolute path of an executable on PATH. A mise shim resolves to the tool it stands for.
 ---@param name string
+---@param bootstrap? support.BootstrapCommand
 ---@return string
-function M.executable_path(name)
+function M.executable_path(name, bootstrap)
     local found
     if name:find("/", 1, true) then
-        found = is_executable_file(name) and name or nil
+        found = is_executable_file(name, bootstrap) and name or nil
     else
         for directory in (os.getenv("PATH") or ""):gmatch("[^:]+") do
-            if is_executable_file(directory .. "/" .. name) then
+            if is_executable_file(directory .. "/" .. name, bootstrap) then
                 found = directory .. "/" .. name
                 break
             end
@@ -46,14 +55,28 @@ function M.executable_path(name)
     end
     if found:sub(1, 1) ~= "/" then
         -- A build runs in another directory, so a relative path would stop naming it.
-        found = shell.cwd() .. "/" .. found:gsub("^%./", "")
+        local cwd = bootstrap and shell.cwd() or require("support.uv").cwd()
+        found = cwd .. "/" .. found:gsub("^%./", "")
     end
-    local _, target = shell.run({ "readlink", "-f", found })
-    target = target:match("[^\n]+") or found
-    if target:match("/mise$") and not found:match("/mise$") then
-        local code, output = shell.run({ target, "which", found:match("[^/]+$") })
-        if code == 0 then
-            return output:match("[^\n]+")
+    local target
+    if bootstrap then
+        local status, path = bootstrap({ "readlink", "-f", found })
+        target = status == 0 and path:match("[^\n]+") or nil
+    else
+        target = require("support.uv").fs_realpath(found)
+    end
+    if target and target:match("/mise$") and not found:match("/mise$") then
+        local argv = { target, "which", found:match("[^/]+$") }
+        local code, output
+        if bootstrap then
+            code, output = bootstrap(argv)
+        else
+            local result = require("support.proc").run(argv)
+            code, output = result.code, result.stdout
+        end
+        local resolved = code == 0 and output:match("[^\n]+")
+        if resolved then
+            return resolved
         end
     end
     return found
@@ -66,9 +89,10 @@ end
 ---@field jit_version? string
 
 ---@param executable string
+---@param bootstrap? support.BootstrapCommand
 ---@return support.LuaRuntime
-function M.identify(executable)
-    local resolved = M.executable_path(executable)
+function M.identify(executable, bootstrap)
+    local resolved = M.executable_path(executable, bootstrap)
     local output = shell.check({
         resolved,
         "-e",
