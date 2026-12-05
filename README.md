@@ -348,6 +348,9 @@ editor build
 
 ## Create sessions, windows and panes
 
+The [pane job example](examples/concepts/program_exit/README.md) reads a
+command's exit status after its pane closes.
+
 ### [`Session:new_window`][ref-session-new-window]: add a window
 
 [`Session:new_window`][ref-session-new-window] adds a window to a session,

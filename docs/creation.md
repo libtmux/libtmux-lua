@@ -13,7 +13,9 @@ from tmux's returned IDs. Its `created` list names what the call created:
 - A split: the pane only.
 
 The other handles describe the containing context. A created pane proves
-neither that its program started nor that it succeeded.
+neither that its program started nor that it succeeded. See the
+[pane job completion experiment](../examples/concepts/program_exit/README.md)
+for a result from the specific command a Lua caller launched.
 
 ## Commands and literal values
 
