@@ -18,6 +18,31 @@
   ],
   "labels": [
     {
+      "name": "area:core",
+      "color": "1D76DB",
+      "description": "Shared Lua library values, operations, and behavior across runtime adapters."
+    },
+    {
+      "name": "area:dev-tools",
+      "color": "1D76DB",
+      "description": "Contributor tooling, CI and the Lua test suite."
+    },
+    {
+      "name": "area:examples",
+      "color": "1D76DB",
+      "description": "Runnable examples, their published output, and the public showcase."
+    },
+    {
+      "name": "area:release",
+      "color": "1D76DB",
+      "description": "LuaRocks packages, installation, version selection and publication."
+    },
+    {
+      "name": "area:tmuxtest",
+      "color": "1D76DB",
+      "description": "Lua test fixtures, isolated tmux daemons and their cleanup."
+    },
+    {
       "name": "bug",
       "color": "d73a4a",
       "description": "Something isn't working"
@@ -41,6 +66,11 @@
       "name": "enhancement",
       "color": "a2eeef",
       "description": "New feature or request"
+    },
+    {
+      "name": "flaky",
+      "color": "fbca04",
+      "description": "A test that fails intermittently rather than for a change"
     },
     {
       "name": "github_actions",
@@ -68,9 +98,89 @@
       "description": "Pull requests that update Lua code"
     },
     {
+      "name": "p0",
+      "color": "B60205",
+      "description": "Immediate action for silent corruption of stored user data or a widespread outage."
+    },
+    {
+      "name": "p1",
+      "color": "D93F0B",
+      "description": "High impact on a core workflow or a repeatably failing required check."
+    },
+    {
+      "name": "p2",
+      "color": "FBCA04",
+      "description": "Scoped runtime defects, compatibility gaps, or enabling improvements."
+    },
+    {
+      "name": "p3",
+      "color": "C5DEF5",
+      "description": "Lower urgency work with a working alternative or limited current impact."
+    },
+    {
       "name": "question",
       "color": "d876e3",
       "description": "Further information is requested"
+    },
+    {
+      "name": "topic:api",
+      "color": "D4C5F9",
+      "description": "Public Lua types, methods, error contracts and discoverability."
+    },
+    {
+      "name": "topic:cli",
+      "color": "D4C5F9",
+      "description": "Command invocation, argument handling, lookup, or user-facing CLI diagnostics."
+    },
+    {
+      "name": "topic:compatibility",
+      "color": "D4C5F9",
+      "description": "Behavior that depends on tmux release, architecture, or toolchain."
+    },
+    {
+      "name": "topic:control-mode",
+      "color": "D4C5F9",
+      "description": "tmux control connections, command replies and pane output streams."
+    },
+    {
+      "name": "topic:data-integrity",
+      "color": "D4C5F9",
+      "description": "Stored or captured user values change across a round trip."
+    },
+    {
+      "name": "topic:distribution",
+      "color": "D4C5F9",
+      "description": "LuaRocks rockspecs, registry installs and published version constraints."
+    },
+    {
+      "name": "topic:examples",
+      "color": "D4C5F9",
+      "description": "Worked examples, sample applications, and user guides."
+    },
+    {
+      "name": "topic:identity",
+      "color": "D4C5F9",
+      "description": "Sessions, windows, links and panes as identified across observations and daemon generations."
+    },
+    {
+      "name": "topic:lifecycle",
+      "color": "D4C5F9",
+      "description": "Creating, selecting, canceling, cleaning up, or observing owned tmux state."
+    },
+    {
+      "name": "topic:plans",
+      "color": "D4C5F9",
+      "description": "Typed plans, previews, execution strategies and results."
+    },
+    {
+      "name": "topic:test-reliability",
+      "color": "D4C5F9",
+      "description": "Fixture timing, cleanup, or checks affected by scheduling and isolation."
+    },
+    {
+      "name": "topic:timeouts",
+      "color": "D4C5F9",
+      "description": "Deadline semantics, polling intervals and bounded waits."
     },
     {
       "name": "wontfix",
