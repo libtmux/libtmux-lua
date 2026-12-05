@@ -213,7 +213,7 @@ function M.open(state, session, options)
     return request
 end
 
-local function watch_result(claim, native)
+local function watch_result(claim, native, lines)
     local state = { native = native, owner = claim }
     local err
     state.lease, err = claim.server.runtime:_resource(function(done)
@@ -228,7 +228,8 @@ local function watch_result(claim, native)
     if not state.lease then
         return nil, err
     end
-    return opaque(watches, state, Watch, "libtmux.Watch"), nil, state
+    local label = lines and "libtmux.LineWatch" or "libtmux.Watch"
+    return opaque(watches, state, Watch, label), nil, state
 end
 
 local function open_watch(claim, method, pane, names, options)
@@ -245,7 +246,8 @@ local function open_watch(claim, method, pane, names, options)
     elseif method ~= "watch_notifications" then
         return rejected(rt, failure("invalid_target", "pane observation requires a pane handle"))
     end
-    options, err = control.prepare_watch(options)
+    local lines = method == "watch_pane_lines"
+    options, err = control.prepare_watch(options, lines)
     if not options then
         return rejected(rt, err)
     end
@@ -273,6 +275,8 @@ local function open_watch(claim, method, pane, names, options)
             opening = connection:watch_notifications(options)
         elseif method == "subscribe_format" then
             opening = connection:subscribe_format(ref.id, names, options)
+        elseif lines then
+            opening = connection:watch_pane_lines(ref.id, options)
         else
             opening = connection:watch_pane(ref.id, options)
         end
@@ -289,7 +293,7 @@ local function open_watch(claim, method, pane, names, options)
             return nil, cause
         end
         local object
-        object, cause, item.watch = watch_result(claim, native)
+        object, cause, item.watch = watch_result(claim, native, lines)
         operation:_set_effect("completed")
         return object, cause
     end, { operation = "observe.watch", effect = "not_sent" })
@@ -337,6 +341,10 @@ function Observation:watch_pane(pane, options)
     return open_watch(assert(observations[self]), "watch_pane", pane, nil, options)
 end
 
+function Observation:watch_pane_lines(pane, options)
+    return open_watch(assert(observations[self]), "watch_pane_lines", pane, nil, options)
+end
+
 function Observation:watch_notifications(options)
     return open_watch(assert(observations[self]), "watch_notifications", nil, nil, options)
 end
@@ -375,6 +383,16 @@ end
 ---@field max_bytes? integer Retained event bytes; default 1048576.
 ---@field max_events? integer Retained events; default 1024.
 
+---@class libtmux.LineWatchOptions
+---@field max_line_bytes? integer Bytes before LF, including CR; default 65536.
+---@field max_bytes? integer Retained input, line and fragment bytes with overhead; default 1048576.
+---@field max_lines? integer Queued framed lines; default 1024.
+
+---@class libtmux.LineReadOptions
+---@field prefix? string Literal byte prefix. Earlier lines are discarded.
+---@field timeout? number Milliseconds from submission.
+---@field deadline? number Absolute monotonic milliseconds, used when timeout is absent.
+
 ---@class libtmux.ObservationCoverage
 ---@field session_id string
 ---@field panes string[]
@@ -384,6 +402,8 @@ end
 ---@class libtmux.Observation
 ---@field watch_pane fun(self:libtmux.Observation,pane:libtmux.Pane,
 --- options?:libtmux.WatchOptions):libtmux.Request<libtmux.Watch>
+---@field watch_pane_lines fun(self:libtmux.Observation,pane:libtmux.Pane,
+--- options?:libtmux.LineWatchOptions):libtmux.Request<libtmux.LineWatch>
 ---@field watch_notifications fun(self:libtmux.Observation,
 --- options?:libtmux.WatchOptions):libtmux.Request<libtmux.Watch>
 ---@field subscribe_format fun(self:libtmux.Observation,pane:libtmux.Pane,
@@ -412,5 +432,9 @@ end
 ---@field next fun(self:libtmux.Watch,options?:{timeout?:number,deadline?:number}):
 --- libtmux.Request<libtmux.ObservationEvent>
 ---@field close fun(self:libtmux.Watch):libtmux.Request<boolean>
+
+---@class libtmux.LineWatch
+---@field next fun(self:libtmux.LineWatch,options?:libtmux.LineReadOptions):libtmux.Request<string>
+---@field close fun(self:libtmux.LineWatch):libtmux.Request<boolean>
 
 return M

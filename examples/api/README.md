@@ -35,6 +35,7 @@ $ lua examples/api/connect.lua
 | [explain.lua](explain.lua) | Show what a pane query runs in tmux and what stays local | Two plans, `never` and `auto` |
 | [group.lua](group.lua) | Create a session and two windows in one tmux call | `windows: main, build, test` |
 | [send_keys.lua](send_keys.lua) | Send text and press Enter | `lua input ready` |
+| [read_pane_line.lua](read_pane_line.lua) | Wait for a complete `result=` line (tmux 3.7 or newer) | `result=42` |
 | [capture.lua](capture.lua) | Read a completed command's output | `lua capture ready` |
 | [wait_for_text.lua](wait_for_text.lua) | Wait for text on the visible screen | `lua wait ready` |
 | [watch_pane.lua](watch_pane.lua) | Stream a pane's output over control mode (tmux 3.7 or newer) | `output: watched` |
