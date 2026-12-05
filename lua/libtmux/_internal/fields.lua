@@ -46,7 +46,7 @@ local M = { schema_version = 1, support_floor = "3.3a" }
 ---@field height? integer
 ---@field left? integer
 ---@field top? integer
----@field pid? integer
+---@field pid? integer|libtmux.Null
 ---@field tty? string
 ---@field current_path? string|libtmux.Null
 ---@field current_command? string|libtmux.Null
@@ -461,12 +461,12 @@ local catalog = {
         pid = {
             format = "pane_pid",
             type = "number",
-            nullable = false,
+            nullable = true,
             since = "3.3a",
             source_scope = "pane",
             symbol = "format_cb_pane_pid",
             lines = { floor = 1942, stable = 2285, upstream = 2577 },
-            description = "PID recorded for the pane process.",
+            description = "Pane PID, or NULL when a retained exit has no PID.",
         },
         tty = {
             format = "pane_tty",

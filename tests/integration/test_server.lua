@@ -10,7 +10,7 @@ local function run_case(mode, host)
             f:run("set-option", "-s", "exit-empty", "off")
             f:run("set-buffer", "-b", "retained", "bytes")
             f:run("kill-session", "-t", "$0")
-        else
+        elseif mode == "linked" then
             f:run("link-window", "-s", "@0", "-t", "$0:9")
         end
         local result = f:program(
@@ -29,6 +29,9 @@ fixture.each_host(M, "repeated_window_links_and_explicit_refresh", function(host
 end)
 fixture.each_host(M, "sessionless_daemon_keeps_named_buffers", function(host)
     run_case("empty", host)
+end)
+fixture.each_host(M, "retained_pane_keeps_default_snapshots_and_native_pid_types", function(host)
+    run_case("retained", host)
 end)
 
 return M

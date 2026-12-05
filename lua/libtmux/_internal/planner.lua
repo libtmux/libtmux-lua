@@ -112,7 +112,7 @@ local function operand(node, term)
     local kind, value = pane_fields[node.name], term.value
     if term.operator ~= "eq" then
         return nil, "operator_remains_local"
-    elseif node.definition.nullable then
+    elseif node.definition.nullable and (kind == nil or rawequal(value, internal.NULL)) then
         return nil, "nullable_field_remains_local"
     elseif kind == "boolean" then
         return value and "1" or "0"

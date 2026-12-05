@@ -141,7 +141,7 @@ names and buffer names need contextual revalidation before later mutations.
 | `height` | [`pane_height`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2143) | number | no | 3.3a | pane |
 | `left` | [`pane_left`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2225) | number | no | 3.3a | pane |
 | `top` | [`pane_top`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2393) | number | no | 3.3a | pane |
-| `pid` | [`pane_pid`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2285) | number | no | 3.3a | pane |
+| `pid` | [`pane_pid`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2285) | number | yes | 3.3a | pane |
 | `tty` | [`pane_tty`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L2402) | string | no | 3.3a | pane |
 | `current_path` | [`pane_current_path`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L915) | string | yes | 3.3a | pane |
 | `current_command` | [`pane_current_command`](https://github.com/tmux/tmux/blob/e476c1230b958df0cb12977517d24b3dc931375b/format.c#L891) | string | yes | 3.3a | pane |
@@ -163,7 +163,7 @@ names and buffer names need contextual revalidation before later mutations.
 - `height`: Height in character cells.
 - `left`: Left cell offset in the window.
 - `top`: Top cell offset in the window.
-- `pid`: PID recorded for the pane process.
+- `pid`: Pane PID, or NULL when a retained exit has no PID.
 - `tty`: Pseudo-terminal name; empty is preserved.
 - `current_path`: Process working directory when the OS can determine it.
 - `current_command`: Displayed command name; absent without pane shell context.
