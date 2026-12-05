@@ -1,10 +1,12 @@
 local test = require("luaunit")
 local fields = require("generate.fields")
 local files = require("support.files")
+local fs = require("support.fs")
 local json = require("support.json")
 local options = require("generate.options")
 local render = require("generate.render")
 local repo = require("support.repo")
+local uv = require("support.uv")
 local M = {}
 
 local function committed(path)
@@ -41,6 +43,25 @@ function M.test_the_committed_option_files_are_what_the_catalog_generates()
     test.assertEquals(options.generate_lua(data), source)
     test.assertEquals(json.encode(data), original)
     test.assertEquals(options.generate_docs(data), committed("docs/options-reference.md"))
+end
+
+function M.test_formatter_diagnostics_do_not_become_generated_source()
+    local directory = fs.mkdtemp("libtmux-lua-formatter-")
+    local formatter = directory .. "/stylua"
+    files.write(
+        formatter,
+        "#!"
+            .. assert(uv.exepath())
+            .. '\nio.stderr:write("formatter warning\\n")\nio.write(io.read("*a"))\n'
+    )
+    assert(uv.fs_chmod(formatter, 493))
+    local path = assert(os.getenv("PATH"))
+    assert(uv.os_setenv("PATH", directory .. ":" .. path))
+    local ok, output = pcall(render.format, "return 42\n")
+    assert(uv.os_setenv("PATH", path))
+    fs.remove_tree(directory)
+    test.assertTrue(ok, output)
+    test.assertEquals(output, "return 42\n")
 end
 
 function M.test_a_stale_generated_file_is_named_and_a_current_one_is_not()
