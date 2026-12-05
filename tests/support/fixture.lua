@@ -296,12 +296,19 @@ function Fixture:close()
             end
         end
     end
+    local clients_closed = true
     for _, client in ipairs(self.clients) do
-        attempt("close client " .. client.pid, client.close, client)
+        if not attempt("close client " .. client.pid, client.close, client) then
+            clients_closed = false
+        end
     end
-    attempt("wait for owned process exit", self.wait_exits, self)
-    attempt("remove fixture directory", fs.remove_tree, self.path)
-    self.closed = true
+    local exited = attempt("wait for owned process exit", self.wait_exits, self)
+    if clients_closed and exited then
+        attempt("remove fixture directory", function()
+            fs.remove_tree(self.path)
+            self.closed = true
+        end)
+    end
     local messages = {}
     for _, failure in ipairs(errors) do
         if failure.error == child.CANCELLED then
@@ -416,7 +423,14 @@ function M.start_program(host, name, env, stdin)
     env = M.environment(env)
     env.LIBTMUX_TEST_LUA = env.LIBTMUX_TEST_LUA or M.lua()
     local argv = M.program_command(host, name, env)
-    return child.spawn(argv, { env = env, cwd = repo.root, stdin = stdin })
+    -- A timed-out host can leave library-spawned tmux clients alive.
+    return child.spawn(argv, { env = env, cwd = repo.root, stdin = stdin, process_group = true })
+end
+
+local function finish_program(program, opts)
+    local result = program:finish((opts and opts.timeout) or DEADLINE)
+    assert(result.code == 0, result.stderr)
+    return result
 end
 
 --- Runs a program under a host and returns what it wrote. Raises unless it exits 0, naming its
@@ -428,9 +442,9 @@ end
 ---@return harness.Result
 function M.program(host, name, env, opts)
     local program = M.start_program(host, name, env)
-    local result = program:finish((opts and opts.timeout) or DEADLINE)
-    assert(result.code == 0, result.stderr)
-    return result
+    local ok, result = pcall(finish_program, program, opts)
+    local closed, failure = pcall(program.close, program)
+    return M.settle(ok, result, closed, failure)
 end
 
 --- The pids that must be gone once the server is stopped; raises with what remains.
@@ -442,6 +456,7 @@ function Fixture:wait_exits()
             0
         )
     end
+    return true
 end
 
 --- The environment a program under tests/integration needs to reach this fixture's server.
@@ -479,7 +494,7 @@ end
 ---@param opts? {timeout?: number}
 ---@return harness.Result
 function Fixture:program(host, name, extra, opts)
-    return M.program(host, name, self:program_env(extra), opts)
+    return finish_program(self:start_program(host, name, extra), opts)
 end
 
 --- The pin directories a library leaves in the fixture's directory while it holds a connection.

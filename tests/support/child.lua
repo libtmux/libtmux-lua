@@ -4,6 +4,7 @@
 -- Every wait is the same loop: run luv until a condition holds, a timer tick wakes it often enough
 -- to look at the condition and the clock, and a cancellation signal ends it. The harness runs on
 -- LuaJIT, so a pseudo-terminal comes from its FFI.
+local process_group = require("support.process_group")
 local uv = require("support.uv")
 
 local M = {}
@@ -29,9 +30,8 @@ local live = {}
 
 local watchers = {}
 
---- From now on SIGINT and SIGTERM end the run at the next wait: that wait kills the children and
---- raises M.CANCELLED once, so the fixtures between it and the runner clean up. Later signals
---- change nothing, as cleanup must not be cancelled in turn.
+--- SIGINT and SIGTERM end the run at the next wait. The wait tries to stop the children, reports
+--- any group cleanup error and raises M.CANCELLED once so fixtures can finish cleaning up.
 function M.watch_signals()
     for name, number in pairs({ sigint = 2, sigterm = 15 }) do
         if not watchers[name] then
@@ -50,6 +50,9 @@ end
 function M.kill_all()
     for child in pairs(live) do
         child:kill()
+        if child.group_error then
+            io.stderr:write(child.group_error, "\n")
+        end
     end
 end
 
@@ -96,17 +99,44 @@ end
 ---@field argv string[]
 ---@field pid integer
 ---@field handle any
+---@field group? support.ProcessGroup
+---@field group_killed? boolean
+---@field group_error? string
 ---@field stdin? any the write end, until closed
 ---@field exited boolean
 ---@field code? integer
 ---@field signal? integer
 ---@field out string[]
 ---@field err string[]
----@field out_open boolean
----@field err_open boolean
+---@field out_pipe? any
+---@field err_pipe? any
 local Child = {}
 Child.__index = Child
 M.Child = Child
+
+local function retire(self)
+    if not self.exited then
+        return
+    end
+    local group = self.group
+    if group then
+        if not group:gone() then
+            return
+        end
+        group:close()
+        self.group, self.group_killed, self.group_error = nil, nil, nil
+    end
+    live[self] = nil
+end
+
+local function close_output(self, field)
+    local pipe = self[field]
+    if pipe then
+        self[field] = nil
+        pipe:read_stop()
+        pipe:close()
+    end
+end
 
 local null_descriptor
 
@@ -123,6 +153,7 @@ end
 ---@field stdin? "null"|"pipe"|integer
 ---@field stdout? "pipe"|"null"|integer
 ---@field stderr? "pipe"|"null"|integer
+---@field process_group? boolean kill the child's process group when no signal is specified
 
 local function environment_list(env)
     local list = {}
@@ -143,8 +174,6 @@ function M.spawn(argv, opts)
         exited = false,
         out = {},
         err = {},
-        out_open = false,
-        err_open = false,
     }, Child)
     local pipes = {}
     local function slot(kind)
@@ -165,10 +194,11 @@ function M.spawn(argv, opts)
         env = environment_list(opts.env or uv.os_environ()),
         cwd = opts.cwd,
         stdio = { stdin, stdout, stderr },
+        detached = opts.process_group,
     }, function(code, signal)
         self.exited, self.code, self.signal = true, code, signal
-        live[self] = nil
         self.handle:close()
+        retire(self)
     end)
     if not handle then
         for _, pipe in ipairs(pipes) do
@@ -177,28 +207,30 @@ function M.spawn(argv, opts)
         error(("cannot start %s: %s"):format(argv[1], tostring(pid)), 0)
     end
     self.handle, self.pid = handle, pid
+    if opts.process_group then
+        self.group = process_group.open(pid)
+    end
     live[self] = true
     if type(stdin) == "userdata" then
         self.stdin = stdin
     end
-    local function collect(pipe, chunks, flag)
-        self[flag] = true
+    local function collect(pipe, chunks, field)
+        self[field] = pipe
         pipe:read_start(function(failure, data)
             if data then
                 chunks[#chunks + 1] = data
             else
-                pipe:read_stop()
-                pipe:close()
-                self[flag] = false
+                close_output(self, field)
+                retire(self)
             end
             assert(not failure or data == nil, failure)
         end)
     end
     if type(stdout) == "userdata" then
-        collect(stdout, self.out, "out_open")
+        collect(stdout, self.out, "out_pipe")
     end
     if type(stderr) == "userdata" then
-        collect(stderr, self.err, "err_open")
+        collect(stderr, self.err, "err_pipe")
     end
     return self
 end
@@ -233,18 +265,35 @@ end
 
 ---@param signal? string|integer defaults to sigkill
 function Child:kill(signal)
+    if not signal and self.group then
+        self.group_killed, self.group_error = self.group:kill(not self.exited)
+        if self.group_killed then
+            return
+        end
+        if self.exited then
+            -- An unconfirmed group can still hold the capture pipes open.
+            self:close_stdin()
+            close_output(self, "out_pipe")
+            close_output(self, "err_pipe")
+        end
+    end
     if not self.exited then
         self.handle:kill(signal or "sigkill")
     end
 end
 
---- Waits for the child to exit and for both of its output pipes to reach the end.
+--- Waits for the child, its output pipes and any process group we killed to close.
 ---@param seconds number
 ---@return boolean
 function Child:wait(seconds)
-    return M.pump(function()
-        return self.exited and not self.out_open and not self.err_open
+    local finished = M.pump(function()
+        if not self.exited or self.out_pipe or self.err_pipe then
+            return false
+        end
+        return not self.group_killed or (self.group ~= nil and self.group:gone() == true)
     end, seconds)
+    retire(self)
+    return finished
 end
 
 --- Waits until the predicate accepts output after the given byte offset, or after this call
@@ -282,18 +331,25 @@ end
 ---@return harness.Result
 function Child:finish(seconds)
     if not self:wait(seconds) then
-        self:kill()
-        self:wait(0.8)
-        error(
-            ("%s did not finish within %s s; stderr: %s"):format(
-                self.argv[1],
-                seconds,
-                self:errors()
-            ),
-            0
+        local closed, failure = pcall(self.close, self)
+        if not closed and failure == M.CANCELLED then
+            error(failure, 0)
+        end
+        local message = ("%s did not finish within %s s; stderr: %s"):format(
+            self.argv[1],
+            seconds,
+            self:errors()
         )
+        if not closed then
+            message = message .. "\n" .. tostring(failure)
+        end
+        error(message, 0)
     end
-    self:close_stdin()
+    if self.group then
+        self:close()
+    else
+        self:close_stdin()
+    end
     return self:result()
 end
 
@@ -301,7 +357,20 @@ end
 function Child:close()
     self:kill()
     self:close_stdin()
-    self:wait(0.8)
+    local exited = self:wait(0.8)
+    if not exited then
+        close_output(self, "out_pipe")
+        close_output(self, "err_pipe")
+        retire(self)
+        exited = self.exited and self.group == nil
+    end
+    if self.group_error then
+        error(self.group_error, 0)
+    end
+    if not exited then
+        error(("cannot confirm exit of %s (pid %d)"):format(self.argv[1], self.pid), 0)
+    end
+    return true
 end
 
 --- Runs a program to completion within `seconds` and returns its result.
@@ -342,19 +411,13 @@ function M.alive(pid)
     if not has_proc then
         return true
     end
-    local handle = io.open(("/proc/%d/stat"):format(pid), "rb")
-    local text = handle and handle:read("*a")
-    if handle then
-        handle:close()
-    end
-    local state = text and text:match("^%d+ %b() (%a)")
+    local state = process_group.status(pid)
     if state == nil then
         -- The entry is unreadable while a process exits and after it is reaped; only the signal
         -- lookup, asked again, tells the two apart.
         return uv.kill(pid, 0) ~= nil
     end
-    -- A zombie is Z, and for an instant before its parent has reaped it, X.
-    return state ~= "Z" and state ~= "X" and state ~= "x"
+    return not process_group.exited(state)
 end
 
 --- What `ps` would say about a process, for a failure that names it: the state and the command.
@@ -369,7 +432,7 @@ function M.describe(pid)
         end
         return text or ""
     end
-    local state = read("stat"):match("^%d+ %b() (%a)") or "?"
+    local state = process_group.status(pid) or "?"
     local command = read("cmdline"):gsub("%z", " "):gsub("%s+$", "")
     return ("%d (state %s) %s"):format(pid, state, command)
 end
