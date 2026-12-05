@@ -78,6 +78,83 @@ function M.test_export_annotations_are_isolated_from_runtime_modules()
     test.assertEquals(#export.ANNOTATED, 3)
 end
 
+function M.test_export_skips_generated_bundles_inside_its_sources()
+    local root = fs.mkdtemp("libtmux-docs-inputs-")
+    for _, path in ipairs({
+        "docs/_build/guides",
+        "docs/drafts/guides",
+        "docs/previous/guides",
+        "examples/preview/examples",
+    }) do
+        fs.mkdir_p(root .. "/" .. path)
+    end
+    local model = {
+        schema = 1,
+        port = "lua",
+        source = { repository = "libtmux/libtmux-lua" },
+        exporter = { name = "scripts/docs/docs.lua" },
+        guides = {},
+        examples = {},
+    }
+    json.write(root .. "/examples/preview/api.json", model)
+    model.exporter.name = "scripts/export-docs"
+    json.write(root .. "/docs/previous/api.json", model)
+    files.write(root .. "/docs/previous/guides/copied.md", "previous export\n")
+    files.write(root .. "/docs/_build/guides/README.md", "previous export\n")
+    files.write(root .. "/docs/previous/notes.md", "author notes beside the export\n")
+    files.write(root .. "/docs/drafts/api.json", '{"schema":1}')
+    files.write(root .. "/docs/drafts/guides/guide.md", "new guide\n")
+    files.write(root .. "/examples/preview/examples/demo.lua", "print('previous export')\n")
+    files.write(root .. "/examples/preview.lua", "print('demo')\n")
+    local rows = export.content_files(root, { { "docs", ".md" }, { "examples", ".lua" } })
+    fs.remove_tree(root)
+    local paths = {}
+    for _, row in ipairs(rows) do
+        paths[#paths + 1] = row.path
+    end
+    test.assertEquals(
+        paths,
+        { "docs/drafts/guides/guide.md", "docs/previous/notes.md", "examples/preview.lua" }
+    )
+end
+
+function M.test_export_preserves_a_guide_in_another_projects_output_directory()
+    local output = fs.mkdtemp("libtmux-docs-destination-")
+    fs.mkdir_p(output .. "/guides")
+    files.write(output .. "/guides/welcome.md", "Welcome\n")
+    test.assertErrorMsgContains(output .. "/guides", export.write_export, output, {})
+    test.assertEquals(files.read(output .. "/guides/welcome.md"), "Welcome\n")
+    fs.remove_tree(output)
+end
+
+function M.test_rebuilding_preserves_edits_in_a_previous_export()
+    local output = fs.mkdtemp("libtmux-docs-rebuild-")
+    local model = {
+        schema = 1,
+        port = "lua",
+        source = { repository = "libtmux/libtmux-lua" },
+        exporter = { name = "scripts/docs/docs.lua" },
+        guides = { { path = "docs/guide.md", content = "Old guide\n" } },
+        examples = { { path = "examples/demo.lua", content = "print(1)\n" } },
+    }
+    export.write_export(output, model)
+    local demo = output .. "/examples/examples/demo.lua"
+    local guide = output .. "/guides/docs/guide.md"
+    model.guides[1].content = "New guide\n"
+    model.invalid = math.huge
+    test.assertErrorMsgContains("non-finite", export.write_export, output, model)
+    test.assertEquals(files.read(guide), "Old guide\n")
+    model.invalid = nil
+    files.write(demo, "print(2)\n")
+    test.assertErrorMsgContains(demo, export.write_export, output, model)
+    test.assertEquals(files.read(demo), "print(2)\n")
+    test.assertEquals(files.read(guide), "Old guide\n")
+    files.write(demo, "print(1)\n")
+    export.write_export(output, model)
+    test.assertEquals(files.read(guide), "New guide\n")
+    fs.remove_tree(output)
+end
+
 function M.test_the_export_is_deterministic_json()
     local value = json.decode('{"b":[2,{"z":1,"a":2}],"a":"x"}')
     test.assertEquals(json.encode(value, nil, true), '{"a":"x","b":[2,{"a":2,"z":1}]}')

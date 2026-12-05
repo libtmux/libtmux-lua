@@ -30,6 +30,10 @@ Use `--source /path/to/checkout` to export another revision. For releases
 whose examples start tmux with `examples/api/run.sh`, the export includes
 that script alongside the Lua programs.
 
+Use `--output DIR` to choose another directory. Rebuilding replaces the
+export's `api.json`, `guides/` and `examples/`. If you added a guide or
+edited an exported example, the command names the path and leaves it in place.
+
 Check the READMEs:
 
 ```console
