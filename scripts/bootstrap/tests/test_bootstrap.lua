@@ -41,8 +41,11 @@ function M.test_every_pin_is_a_full_digest_or_revision()
         test.assertEquals(#digest, 64, version)
     end
     test.assertEquals(#runtimes.LUAJIT_REVISION, 40)
-    for version, pin in pairs(hosts.RELEASES) do
-        test.assertEquals(#pin[2], 64, version)
+    for _, artifacts in pairs(hosts.RELEASES) do
+        for _, pin in pairs(artifacts) do
+            test.assertStrMatches(pin[2], "%x+")
+            test.assertEquals(#pin[2], 64)
+        end
     end
     for host, pin in pairs(luals.ARTIFACTS) do
         test.assertEquals(#pin[2], 64, host)
@@ -128,6 +131,16 @@ function M.test_an_unknown_request_is_refused_before_anything_runs()
     test.assertErrorMsgContains("Unknown runtime", runtimes.main, { "5.0.1" })
     test.assertErrorMsgContains("Unknown rock group", rocks.main, { "nonsense" })
     test.assertErrorMsgContains("Unknown Neovim version", hosts.main, { "0.0.1" }, true)
+end
+
+function M.test_a_known_neovim_release_requires_an_artifact_for_the_requested_host()
+    test.assertErrorMsgContains(
+        "No pinned Neovim 0.10.0 bootstrap artifact for Linux aarch64",
+        hosts.bootstrap,
+        "0.10.0",
+        true,
+        "Linux aarch64"
+    )
 end
 
 function M.test_the_job_lua_is_mises_for_the_provided_version_and_a_built_one_otherwise()

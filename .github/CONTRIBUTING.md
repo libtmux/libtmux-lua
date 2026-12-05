@@ -69,7 +69,8 @@ $ mise exec -- lua scripts/bootstrap/bootstrap.lua rocks \
     --lua=.cache/toolchains/lua-5.4.9/bin/lua
 ```
 
-Install LuaLS 3.19.1 into the ignored local cache:
+Install LuaLS 3.19.1 into the ignored local cache on Linux x86_64, Linux ARM64
+or macOS ARM64.
 
 ```console
 $ mise exec -- lua scripts/bootstrap/bootstrap.lua luals
@@ -81,16 +82,22 @@ scripts keep LuaJIT and PUC Lua 5.1 rocks in separate cache trees, even though
 both report the Lua 5.1 ABI. LuaJIT uses the same absolute prefix during build
 and installation, following its [installation guide](https://luajit.org/install.html).
 
-Install the accepted Neovim hosts into separate local cache directories:
+Install the accepted Neovim hosts into separate local cache directories. Use
+all four pinned versions on Linux x86_64.
 
 ```console
 $ luajit scripts/bootstrap/bootstrap.lua hosts \
     0.10.0 0.10.4 0.11.7 0.12.5
 ```
 
-The host bootstrap supports Linux x86_64. It verifies pinned official archive
-hashes, each executable and its embedded runtime. Existing installations stay
-unchanged. `--check` verifies the cached hosts without network access.
+On Linux ARM64, use the pinned Neovim 0.12.5 archive.
+
+```console
+$ luajit scripts/bootstrap/bootstrap.lua hosts 0.12.5
+```
+
+The bootstrap verifies each official archive's pinned hash, the executable
+and its embedded runtime. `--check` verifies cached hosts offline.
 
 ## Validation
 
