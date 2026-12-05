@@ -15,10 +15,13 @@ Notable changes to `libtmux`.
   its body returns, fails or is cancelled. (#103)
 - Runtime: `Runtime:with_server(options, body)` runs the body on a private
   server and stops it however the body ends. (#103)
+- Runtime requests find tmux on the caller's `PATH` when `binary` is omitted.
+  Pass an absolute `binary` to select another build. `Runtime:find_tmux`
+  returns the discovered path as a Request. (#109)
 - Examples: each program starts and stops its own server, so
   `examples/api/run.sh`, which needed `sh` and `perl`, is removed. Run a program
-  with `lua examples/api/connect.lua`; `TMUX_BIN` still selects another tmux,
-  and `TMUX_SOCKET` is no longer read. (#103)
+  with `lua examples/api/connect.lua`. The programs find tmux on `PATH`
+  and no longer read `TMUX_SOCKET`. (#103, #109)
 - Docs: the README shows `Pane:resize` and `Window:resize` with a new tested
   program, `examples/api/resize.lua`, and links the kill, option and hook
   methods.
