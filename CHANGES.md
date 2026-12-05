@@ -22,6 +22,8 @@ Notable changes to `libtmux`.
 - Docs: the README shows `Pane:resize` and `Window:resize` with a new tested
   program, `examples/api/resize.lua`, and links the kill, option and hook
   methods.
+- `Observation:watch_pane_lines` reads complete lines with an optional reply
+  prefix and a single deadline across intervening output.
 
 ## 0.1.1-1 (2026-11-01)
 
