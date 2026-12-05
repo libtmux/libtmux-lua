@@ -13,8 +13,13 @@ local PIN_DIRECTORY, PIN_SOCKET = "/libtmux-lua-pin-XXXXXX", "/socket"
 M.PIN_BYTES = #PIN_DIRECTORY + #PIN_SOCKET
 local bindings = setmetatable({}, { __mode = "kv" })
 
-local function failure(code, message, cause)
-    return errors.new(code, message, { operation = "endpoint", effect = "not_sent", cause = cause })
+local function failure(code, message, cause, reason, effect)
+    return errors.new(code, message, {
+        operation = "endpoint",
+        effect = effect or "not_sent",
+        cause = cause,
+        reason = reason,
+    })
 end
 
 local function plain(value)
@@ -83,10 +88,10 @@ local function choose_socket(copied, getenv)
     return copied
 end
 
-local function invalidate(state, reason)
-    state.invalid = true
+local function invalidate(state, message, reason)
+    state.invalid = reason
     if state.generation then
-        identity.invalidate(state.generation, reason)
+        identity.invalidate(state.generation, message)
     end
     for lease in pairs(state.clients or {}) do
         lease:close()
@@ -185,25 +190,36 @@ local function precise_integer(value)
     return type(value) == "number" and value >= 0 and value <= 9007199254740991 and value % 1 == 0
 end
 
-local function verify(state)
-    if state.invalid then
-        return nil, failure("stale_generation", "endpoint generation is no longer current")
-    end
-    -- Without a pinned socket the fence on every command is the identity check.
-    for _, path in ipairs(state.stat and { state.options.socket, state.alias } or {}) do
-        local stat, err = fs(state, "fs_lstat", { path }):await()
-        if not same_socket(stat, state.stat) then
-            invalidate(state, "socket identity changed or became uncertain")
-            return nil,
-                failure(
-                    "stale_generation",
-                    "endpoint socket identity changed or became uncertain",
-                    err
-                )
+local function verify(state, probe_alias)
+    local function invalidated()
+        if state.invalid and not (probe_alias and state.invalid == "socket_changed") then
+            return failure(
+                "stale_generation",
+                "endpoint generation is no longer current",
+                nil,
+                state.invalid
+            )
         end
     end
-    if state.invalid then
-        return nil, failure("stale_generation", "endpoint closed during socket verification")
+    local stale = invalidated()
+    if stale then
+        return nil, stale
+    end
+    if not state.stat then
+        return true
+    end
+    local paths = probe_alias and { state.alias } or { state.options.socket, state.alias }
+    for _, path in ipairs(paths) do
+        local stat, err = fs(state, "fs_lstat", { path }):await()
+        stale = invalidated()
+        if stale then
+            return nil, stale
+        end
+        if not same_socket(stat, state.stat) then
+            local message = "endpoint socket identity changed or became uncertain"
+            invalidate(state, message, "socket_changed")
+            return nil, failure("stale_generation", message, err, "socket_changed")
+        end
     end
     return true
 end
@@ -216,19 +232,21 @@ local function parse_probe(prefix, err)
     return versions.report(prefix, partial.stderr)
 end
 
--- With -N a client never starts a daemon: these two reports mean nothing ran.
-local function daemon_absent(report)
+local function connection_loss(report)
     local output = type(report) == "table" and (report.partial or report) or nil
     local stderr = type(output) == "table" and rawget(output, "stderr") or nil
     if type(stderr) ~= "string" or rawget(output, "exit_code") ~= 1 then
-        return false
+        return nil
     end
     for line in stderr:gmatch("[^\n]+") do
-        if line:find("^no server running on ") or line:find("^error connecting to ") then
-            return true
+        if line:find("^no server running on ") then
+            return "server_gone", "not_sent"
+        elseif line == "server exited unexpectedly" or line == "server exited" then
+            return "server_gone", "unknown"
+        elseif line:find("^error connecting to ") then
+            return "socket_unreachable", "not_sent"
         end
     end
-    return false
 end
 
 local REMEDY = "upgrade tmux to "
@@ -251,7 +269,7 @@ local function read_evidence(state, operation)
         :await()
     local observed = not result and parse_probe(prefix, err) or nil
     if not observed then
-        local absent = daemon_absent(result or err)
+        local absent = connection_loss(result or err)
         local _, retained_error = process.retain_output(operation, result, err, "endpoint")
         -- A socket path was checked by the pin; a name or none was not, and
         -- tmux alone knows the socket it would have used.
@@ -303,17 +321,16 @@ local function read_evidence(state, operation)
     return observed
 end
 
--- The checked release, pid and start time are cached from binding. Each
--- dispatch carries them as a fence, so no probe runs per command; only the
--- socket identity is rechecked here.
-local function preflight(state)
-    return verify(state)
-end
-
 function Bound:evidence()
     local state = bindings[self]
     if not state or state.invalid or not state.generation then
-        return nil, failure("stale_generation", "endpoint generation is no longer current")
+        return nil,
+            failure(
+                "stale_generation",
+                "endpoint generation is no longer current",
+                nil,
+                state and state.invalid
+            )
     end
     return identity.evidence(state.generation)
 end
@@ -328,7 +345,7 @@ end
 
 function Bound:close()
     local state = assert(bindings[self], "invalid endpoint")
-    invalidate(state, "endpoint closed")
+    invalidate(state, "endpoint closed", "endpoint_closed")
     return state.lease:close()
 end
 
@@ -347,7 +364,7 @@ local function fence_refused(report, fence)
     return false
 end
 
-local function execute(state, commands, options, raw_result)
+local function execute(state, commands, options, mode)
     local fence =
         { condition = versions.condition(state.evidence), marker = versions.marker(state.uv) }
     local prepared, preparation_error = command.prepare(state.endpoint, commands, fence)
@@ -365,7 +382,7 @@ local function execute(state, commands, options, raw_result)
             return nil, preparation_error
         end
         assert(plan)
-        local valid, err = preflight(state)
+        local valid, err = verify(state, mode == "probe")
         if not valid then
             return nil, err
         end
@@ -373,26 +390,29 @@ local function execute(state, commands, options, raw_result)
         local result
         result, err = process.execute(rt, plan.argv, plan.options):await()
         if fence_refused(result or err, fence) then
-            invalidate(state, "daemon version changed after the version check")
+            invalidate(state, "daemon identity changed after the version check", "daemon_replaced")
             return nil,
                 failure(
                     "stale_generation",
-                    "pinned daemon was replaced by another tmux release before dispatch",
-                    err
+                    "pinned daemon identity changed before dispatch",
+                    err,
+                    "daemon_replaced"
                 )
         end
-        if daemon_absent(result or err) then
-            invalidate(state, "pinned daemon is no longer listening")
+        local loss, effect = connection_loss(result or err)
+        if loss then
+            local message = loss == "server_gone" and "pinned daemon is no longer listening"
+                or "tmux could not connect to the pinned daemon"
+            invalidate(state, message, loss)
             local _, kept = process.retain_output(operation, result, err, "endpoint")
-            return nil,
-                failure(
-                    "stale_generation",
-                    "pinned daemon is no longer listening on its socket",
-                    kept or err
-                )
+            local stale = failure("stale_generation", message, kept or err, loss, effect)
+            if loss == "server_gone" then
+                stale.partial = kept and kept.partial
+            end
+            return nil, stale
         end
         result, err = process.retain_output(operation, result, err, "endpoint")
-        if raw_result and err and err.code == "exit_failed" and err.effect == "completed" then
+        if mode and err and err.code == "exit_failed" and err.effect == "completed" then
             return err.partial
         end
         return result, err
@@ -411,12 +431,27 @@ local function execute(state, commands, options, raw_result)
 end
 
 function Bound:execute(argv, options)
-    return execute(assert(bindings[self], "invalid endpoint"), { argv }, options, false)
+    return execute(assert(bindings[self], "invalid endpoint"), { argv }, options)
 end
 
 -- A group yields one client result; tmux does not attribute it to each member.
 function Bound:group(commands, options)
-    return execute(assert(bindings[self], "invalid endpoint"), commands, options, true)
+    return execute(assert(bindings[self], "invalid endpoint"), commands, options, "group")
+end
+
+-- Only this read may use the verified private link after the public path changes.
+function Bound:_confirm_daemon(options)
+    local state = assert(bindings[self], "invalid endpoint")
+    local marker = versions.marker(state.uv)
+    return state.runtime:_operation(function()
+        local result, err =
+            execute(state, { versions.argv(marker) }, options or { timeout = 750 }, "probe"):await()
+        if result and result.exit_code == 1 and versions.report(marker, result.stderr) then
+            return true
+        end
+        return nil,
+            err or failure("uncertain_generation", "tmux did not confirm its daemon identity")
+    end, { operation = "endpoint", effect = "not_sent" })
 end
 
 -- Only the private observation transport receives the pinned endpoint and lease.
@@ -453,7 +488,7 @@ function Bound:_client(open, close)
         end
         state.clients[lease], state.client_count = true, state.client_count + 1
         local valid
-        valid, err = preflight(state)
+        valid, err = verify(state)
         if not valid then
             return nil, err
         end
@@ -538,7 +573,7 @@ function M.bind(runtime, options, getenv)
             return nil, failure("unsupported", "endpoint requires asynchronous filesystem support")
         end
         local lease, err = rt:_resource(function(done)
-            invalidate(state, "endpoint resource closed")
+            invalidate(state, "endpoint resource closed", "endpoint_closed")
             state.closing, state.done = true, done
             cleanup(state)
         end)

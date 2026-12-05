@@ -43,6 +43,29 @@ local function ready(runtime, evidence)
 end
 
 local function work(runtime)
+    if mode == "group_disconnect" then
+        local server = assert(runtime
+            :connect({
+                binary = options.binary,
+                socket_path = options.socket,
+            })
+            :await())
+        local result, err = server
+            :group({
+                { "set-option", "-t", "fixture", "@group-state", "started" },
+                { "wait-for", "-S", "group-started" },
+                { "wait-for", "group-blocked" },
+            })
+            :await()
+        assert(result == nil and err and err.code == "stale_generation", tostring(err))
+        assert(
+            err.partial and err.partial.stderr:find("server exited unexpectedly", 1, true),
+            "missing client disconnect report"
+        )
+        assert(err.effect == "unknown", "disconnect after dispatch reported " .. err.effect)
+        assert(server:close():await())
+        return mode .. " passed"
+    end
     if mode == "cancel_bind" then
         local uv = runtime._driver.uv
         local original = uv.fs_mkdtemp

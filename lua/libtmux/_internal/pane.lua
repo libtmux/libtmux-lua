@@ -651,7 +651,6 @@ end
 
 local WAIT_INTERVAL = 100
 local WAIT_OPTIONS = { interval = true, timeout = true, deadline = true }
-local GONE = { "no server running", "error connecting to", "server exited unexpectedly" }
 
 local marker_count = 0
 
@@ -719,24 +718,21 @@ local function wait_arguments(text, options)
     }
 end
 
-local function server_gone(stderr)
-    for _, phrase in ipairs(GONE) do
-        if stderr:find(phrase, 1, true) then
-            return true
-        end
-    end
-    return false
+local function daemon_gone(err)
+    return err and err.code == "stale_generation" and err.reason == "server_gone"
 end
 
-local function pane_missing(stderr)
+local function target_error(stderr)
     for line in stderr:gmatch("[^\n]+") do
+        if line == "no current target" then
+            return "no_current_target"
+        end
         for _, kind in ipairs({ "pane", "window", "session" }) do
             if line:sub(1, #kind + 11) == "can't find " .. kind then
-                return true
+                return "pane_gone"
             end
         end
     end
-    return false
 end
 
 -- The marker is a deliberate parse error, so it arrives on stderr as
@@ -811,27 +807,68 @@ function M.wait_for_text(state, owned, text, options)
                     ended("server_gone", "tmux server ended before the text appeared", seen)
                 )
             end
+            local function missing()
+                finish(nil, ended("pane_gone", "pane no longer exists", seen))
+            end
+            local function unexpected(stderr)
+                finish(
+                    nil,
+                    errors.new("unexpected_output", "tmux read did not report the pane state", {
+                        operation = "pane." .. kind,
+                        effect = "not_sent",
+                        partial = { text = seen, stderr = stderr },
+                    })
+                )
+            end
+            local function follow(call, complete)
+                inflight = call
+                local registered, registration_error = call:_on_complete(function(result, err)
+                    if done or inflight ~= call then
+                        return
+                    end
+                    inflight = nil
+                    local ok, cause = pcall(complete, result, err)
+                    if not ok then
+                        finish(nil, errors.wrap(cause, "wait_failed"))
+                    end
+                end)
+                if not registered then
+                    inflight = nil
+                    call:cancel(registration_error)
+                    finish(nil, registration_error)
+                end
+            end
+            local function confirm(target, stderr, stale)
+                local probe_options = deadline and { deadline = deadline } or nil
+                follow(state.bound:_confirm_daemon(probe_options), function(alive, err)
+                    if expired() or (err and err.code == "deadline_exceeded") then
+                        return expire()
+                    elseif daemon_gone(err) then
+                        return gone()
+                    elseif stale then
+                        return finish(nil, stale)
+                    elseif alive and target == "no_current_target" then
+                        return missing()
+                    elseif err and err.code ~= "uncertain_generation" then
+                        return finish(nil, err)
+                    end
+                    unexpected(stderr)
+                end)
+            end
             -- One read: a verdict ends the wait, anything else pauses.
             local function judge(marker, result, err)
                 local output = result
+                local disconnected = daemon_gone(err)
                 if err then
-                    local cause = rawget(err, "cause")
-                    local stderr = type(cause) == "table"
-                        and type(rawget(cause, "partial")) == "table"
-                        and rawget(cause, "partial").stderr
                     if err.code == "deadline_exceeded" then
                         return expire()
-                    elseif err.code == "stale_generation" then
-                        -- kill-server poisons the handle; its stderr names the cause.
-                        if type(stderr) ~= "string" or server_gone(stderr) then
-                            return gone()
-                        end
-                    elseif
-                        err.code == "exit_failed" and type(rawget(err, "partial")) == "table"
-                    then
+                    elseif err.code == "stale_generation" and err.reason == "socket_changed" then
+                        return confirm(nil, nil, err)
+                    elseif disconnected and err.partial == nil then
+                        return gone()
+                    elseif (disconnected or err.code == "exit_failed") and err.partial then
                         output = err.partial
-                    end
-                    if output == nil then
+                    else
                         return finish(nil, err)
                     end
                 end
@@ -856,28 +893,27 @@ function M.wait_for_text(state, owned, text, options)
                 if expired() then
                     return expire()
                 end
+                if disconnected then
+                    return gone()
+                end
                 local id, dead = read_marker(stderr, marker)
                 if id ~= nil then
                     if id ~= ref.id then
-                        return finish(nil, ended("pane_gone", "pane no longer exists", seen))
+                        return missing()
                     elseif dead == "1" then
                         return finish(nil, ended("pane_exited", "pane program exited", seen))
                     elseif dead == "0" and complete then
                         return pause()
                     end
-                elseif pane_missing(stderr) then
-                    return finish(nil, ended("pane_gone", "pane no longer exists", seen))
-                elseif server_gone(stderr) then
-                    return gone()
+                else
+                    local target = target_error(stderr)
+                    if target == "pane_gone" then
+                        return missing()
+                    elseif target == "no_current_target" or stderr == "" then
+                        return confirm(target, stderr)
+                    end
                 end
-                return finish(
-                    nil,
-                    errors.new("unexpected_output", "tmux read did not report the pane state", {
-                        operation = "pane." .. kind,
-                        effect = "not_sent",
-                        partial = { text = seen, stderr = stderr },
-                    })
-                )
+                unexpected(stderr)
             end
             function read_once()
                 if done or request:is_settled() then
@@ -898,22 +934,9 @@ function M.wait_for_text(state, owned, text, options)
                         marker .. "#{q:pane_id}-#{q:pane_dead}|",
                     },
                 }, process_options)
-                inflight = call
-                local registered, registration_error = call:_on_complete(function(result, err)
-                    if done or inflight ~= call then
-                        return
-                    end
-                    inflight = nil
-                    local ok, cause = pcall(judge, marker, result, err)
-                    if not ok then
-                        finish(nil, errors.wrap(cause, "wait_failed"))
-                    end
+                follow(call, function(result, err)
+                    judge(marker, result, err)
                 end)
-                if not registered then
-                    inflight = nil
-                    call:cancel(registration_error)
-                    finish(nil, registration_error)
-                end
             end
             -- The pause is one one-shot timer, cancelled with the request.
             function pause()
