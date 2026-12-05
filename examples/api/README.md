@@ -37,7 +37,7 @@ $ lua examples/api/connect.lua
 | [send_keys.lua](send_keys.lua) | Send text and press Enter | `lua input ready` |
 | [capture.lua](capture.lua) | Read a completed command's output | `lua capture ready` |
 | [wait_for_text.lua](wait_for_text.lua) | Wait for text on the visible screen | `lua wait ready` |
-| [watch_pane.lua](watch_pane.lua) | Stream a pane's output over control mode (tmux 3.7 or newer) | `output: watched` |
+| [watch_pane.lua](watch_pane.lua) | Send a sum and read its reply over control mode (tmux 3.7 or newer) | `19 + 23 = 42` |
 | [unsupported_version.lua](unsupported_version.lua) | Handle a tmux below the minimum | `unsupported_version` and its message |
 
 The [manifest](manifest.json) ties each program to the API symbols it shows
