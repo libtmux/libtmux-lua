@@ -155,6 +155,25 @@ function M.test_rebuilding_preserves_edits_in_a_previous_export()
     fs.remove_tree(output)
 end
 
+function M.test_native_export_keeps_the_named_layout_alias()
+    local luals = repo.root .. "/.cache/tools/luals-3.19.1/bin/lua-language-server"
+    if not fs.is_file(luals) then
+        test.skip("pinned LuaLS is unavailable")
+    end
+    local payload = export.build_payload(repo.root, luals)
+    for _, declaration in ipairs(payload.declarations) do
+        if declaration.name == "libtmux.LayoutOptions" then
+            for _, field in ipairs(declaration.fields) do
+                if field.name == "named" then
+                    test.assertEquals(field.view, "(libtmux.NamedLayout)?")
+                    return
+                end
+            end
+        end
+    end
+    test.fail("the native export is missing libtmux.LayoutOptions.named")
+end
+
 function M.test_the_export_is_deterministic_json()
     local value = json.decode('{"b":[2,{"z":1,"a":2}],"a":"x"}')
     test.assertEquals(json.encode(value, nil, true), '{"a":"x","b":[2,{"a":2,"z":1}]}')
