@@ -222,4 +222,35 @@ function M.test_interpreter_detection_ignores_versioned_startup_code()
     test.assertTrue(ok, tostring(result))
 end
 
+function M.test_command_output_keeps_successful_stdout_and_failure_diagnostics()
+    local lua = assert(uv.exepath())
+    local source = 'io.stdout:write("out"); io.stderr:write("err")'
+    local code, output = proc.output({ lua, "-e", source })
+    test.assertEquals(code, 0)
+    test.assertEquals(output, "out")
+    code, output = proc.output({ lua, "-e", source .. "; os.exit(23)" })
+    test.assertEquals(code, 23)
+    test.assertEquals(output, "outerr")
+end
+
+function M.test_command_environment_unsets_parent_names_before_overlaying_values()
+    local name = "LIBTMUX_TEST_COMMAND_ENV"
+    local previous = os.getenv(name)
+    assert(uv.os_setenv(name, "parent"))
+    local opts = { unset = { name }, env = { LIBTMUX_TEST_COMMAND_OVERLAY = "preset" } }
+    local ok, result = pcall(proc.check, {
+        assert(uv.exepath()),
+        "-e",
+        'io.write(tostring(os.getenv("LIBTMUX_TEST_COMMAND_ENV")), "/", '
+            .. 'os.getenv("LIBTMUX_TEST_COMMAND_OVERLAY"))',
+    }, opts)
+    if previous then
+        assert(uv.os_setenv(name, previous))
+    else
+        assert(uv.os_unsetenv(name))
+    end
+    test.assertTrue(ok, result)
+    test.assertEquals(result, "nil/preset")
+end
+
 return M

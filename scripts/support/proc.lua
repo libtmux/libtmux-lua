@@ -197,4 +197,44 @@ function M.run(argv, opts)
     return result
 end
 
+---@class support.CommandOptions
+---@field cwd? string
+---@field env? table<string, string> Added to the inherited environment.
+---@field unset? string[] Names to remove before applying env.
+---@field stdin? string Written to the child, then closed.
+
+--- Capture stdout for parsing and include both streams when the command fails.
+---@param argv string[]
+---@param opts? support.CommandOptions
+---@return integer status
+---@return string output
+function M.output(argv, opts)
+    opts = opts or {}
+    local env = M.environment()
+    local cwd = opts.cwd
+    if cwd then
+        env.PWD = uv.fs_realpath(cwd) or cwd
+    end
+    for _, name in ipairs(opts.unset or {}) do
+        env[name] = nil
+    end
+    for name, value in pairs(opts.env or {}) do
+        env[name] = value
+    end
+    local result = M.run(argv, { cwd = cwd, env = env, stdin = opts.stdin })
+    local status = result.signal ~= 0 and 128 + result.signal or result.code
+    return status, status == 0 and result.stdout or result.stdout .. result.stderr
+end
+
+---@param argv string[]
+---@param opts? support.CommandOptions
+---@return string
+function M.check(argv, opts)
+    local status, output = M.output(argv, opts)
+    if status ~= 0 then
+        error(("%s failed (%d): %s"):format(argv[1], status, output), 0)
+    end
+    return output
+end
+
 return M

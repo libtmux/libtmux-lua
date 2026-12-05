@@ -48,6 +48,7 @@ library. Do not add shell or Python script files.
   Lua has neither luv nor FFI, so `support.proc` cannot run there. Measured on
   Lua 5.5.1: `mise exec -- lua -e 'print(pcall(require, "luv"))'` and the same
   with `"ffi"` both print `false` and a module-not-found message. The bootstrap
-  installs luv, so it cannot use it first. A script that runs under LuaJIT with
-  luv uses `support.proc`; the scripts that still call `shell.lua` after the
-  bootstrap are listed on libtmux-lua#113 to move.
+  installs luv, so it cannot use it first. Generators, package and release
+  commands, and the docs exporter run their child processes through
+  `support.proc`. Interpreter selection and checkout lookup still use the
+  bootstrap helpers where needed.

@@ -6,7 +6,7 @@ local json = require("support.json")
 local release = require("release.release")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
-local shell = require("support.shell")
+local proc = require("support.proc")
 local M = {}
 
 local ROOT = repo.root
@@ -42,7 +42,7 @@ local function write(root, path, content)
 end
 
 local function git(root, ...)
-    return shell.check({ "git", ... }, repo.git_options(root))
+    return proc.check({ "git", ... }, repo.git_options(root))
 end
 
 ---@param root string
@@ -50,7 +50,7 @@ end
 ---@param env? table<string, string>
 local function release_cli(root, arguments, env)
     local lua = runtime.executable_path(arg and arg[-1] or "luajit")
-    return shell.run({ lua, ROOT .. "/scripts/release/main.lua", unpack(arguments) }, {
+    return proc.output({ lua, ROOT .. "/scripts/release/main.lua", unpack(arguments) }, {
         cwd = root,
         env = env,
     })
@@ -80,7 +80,7 @@ end
 
 local function with_release_checkout(body)
     local ref = "refs/tags/v0.1.1"
-    local code, output = shell.run(
+    local code, output = proc.output(
         { "git", "rev-parse", "--verify", "--quiet", ref .. "^{commit}" },
         repo.git_options(ROOT)
     )
@@ -315,8 +315,8 @@ function M.test_upload_rejects_changed_bytes_and_unpublished_source_artifacts()
     files.write(directory .. "/" .. spec, files.read(root .. "/rockspecs/" .. spec))
     files.write(directory .. "/" .. rock, "validated artifact fixture")
     local hashes = json.object({ spec, rock }, {
-        [spec] = shell.sha256(directory .. "/" .. spec),
-        [rock] = shell.sha256(directory .. "/" .. rock),
+        [spec] = files.sha256(directory .. "/" .. spec),
+        [rock] = files.sha256(directory .. "/" .. rock),
     })
     local function manifest(overrides)
         local value = json.object(
@@ -423,13 +423,13 @@ function M.test_the_changelog_checkout_passes_and_names_one_rock()
     test.assertEquals(release.changelog_failures(directory), {})
     test.assertEquals(release.CHANGELOGS, { libtmux = "CHANGES.md" })
     local lua = runtime.executable_path(arg and arg[-1] or "luajit")
-    local code, output = shell.run(
+    local code, output = proc.output(
         { lua, ROOT .. "/scripts/release/main.lua", "changelogs" },
         { cwd = directory }
     )
     test.assertEquals(code, 0, output)
     os.remove(directory .. "/CHANGES.md")
-    code, output = shell.run(
+    code, output = proc.output(
         { lua, ROOT .. "/scripts/release/main.lua", "changelogs" },
         { cwd = directory }
     )

@@ -4,7 +4,6 @@ local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
-local shell = require("support.shell")
 local M = {}
 
 local CURRENT_TYPES = {
@@ -216,10 +215,10 @@ function M.test_export_uses_the_original_lines_and_bytes_for_annotated_modules()
     end
     for _, row in ipairs(export.ANNOTATED) do
         local path = "lua/" .. row[1]
-        test.assertEquals(digests[path], shell.sha256(repo.root .. "/" .. path))
+        test.assertEquals(digests[path], files.sha256(repo.root .. "/" .. path))
     end
     local helper = "lua/libtmux/_internal/error.lua"
-    test.assertEquals(digests[helper], shell.sha256(repo.root .. "/" .. helper))
+    test.assertEquals(digests[helper], files.sha256(repo.root .. "/" .. helper))
 end
 
 function M.test_the_export_is_deterministic_json()

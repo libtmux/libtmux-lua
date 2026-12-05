@@ -6,7 +6,7 @@ local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
-local shell = require("support.shell")
+local proc = require("support.proc")
 local uv = require("support.uv")
 
 local M = {}
@@ -462,7 +462,7 @@ function M.build_payload(source, luals)
             if relative:match("%.lua$") then
                 local path = "lua/" .. relative
                 lua_files[#lua_files + 1] =
-                    { path = path, sha256 = shell.sha256(staged_lua .. "/" .. relative) }
+                    { path = path, sha256 = files.sha256(staged_lua .. "/" .. relative) }
                 annotations[path] = false
             end
         end
@@ -477,7 +477,7 @@ function M.build_payload(source, luals)
         config["hover.expandAlias"] = false
         local config_path = temporary .. "/source/.luarc.json"
         json.write(config_path, config)
-        local code, output = shell.run({
+        local code, output = proc.output({
             luals,
             "--doc=" .. staged_lua,
             "--doc_out_path=" .. temporary .. "/output",
@@ -494,13 +494,12 @@ function M.build_payload(source, luals)
     if not ok then
         error(declarations, 0)
     end
-    local revision = shell
-        .check({ "git", "rev-parse", "HEAD" }, { cwd = source })
+    local revision = proc.check({ "git", "rev-parse", "HEAD" }, repo.git_options(source))
         :match("^(%x+)%s*$")
     if not revision or #revision ~= 40 then
         fail("could not resolve source revision")
     end
-    local version = shell.check({ luals, "--version" }):match("%d+%.%d+%.%d+")
+    local version = proc.check({ luals, "--version" }):match("%d+%.%d+%.%d+")
     if not version then
         fail("could not resolve LuaLS version")
     end

@@ -59,7 +59,9 @@ function M.download_command(url, destination)
     }
 end
 
-M.sha256 = shell.sha256
+function M.sha256(path)
+    return files.sha256(path, shell.check)
+end
 
 local function build_lua(version, source, toolchains)
     local prefix = toolchains .. "/lua-" .. version

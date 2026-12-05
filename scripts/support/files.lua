@@ -40,4 +40,17 @@ function M.append(path, text)
     put(path, "ab", text)
 end
 
+--- Use the host's SHA-256 utility. Bootstrap supplies its runner before luv is installed.
+---@param path string
+---@param check? fun(argv: string[]): string
+---@return string
+function M.sha256(path, check)
+    check = check or require("support.proc").check
+    local ok, output = pcall(check, { "sha256sum", path })
+    if not ok then
+        output = check({ "shasum", "-a", "256", path })
+    end
+    return assert(output:match("^(%x+)"), "cannot read a digest of " .. path)
+end
+
 return M

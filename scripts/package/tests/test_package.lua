@@ -3,13 +3,13 @@ local files = require("support.files")
 local fs = require("support.fs")
 local package_checks = require("package.package")
 local repo = require("support.repo")
-local shell = require("support.shell")
+local proc = require("support.proc")
 local M = {}
 
 local root
 
 local function git(...)
-    return shell.check({ "git", ... }, repo.git_options(root))
+    return proc.check({ "git", ... }, repo.git_options(root))
 end
 
 function M.setUp()
@@ -158,7 +158,7 @@ function M.test_tmux_binary_prefers_libtmux_test_tmux_and_falls_back_to_tmux_bin
     local fallback = root .. "/fallback-tmux"
     for _, path in ipairs({ preferred, fallback }) do
         files.write(path, "#!/bin/sh\nexit 0\n")
-        shell.check({ "chmod", "+x", path })
+        proc.check({ "chmod", "+x", path })
     end
     local function getenv(values)
         return function(name)

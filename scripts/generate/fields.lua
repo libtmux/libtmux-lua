@@ -2,7 +2,7 @@
 local json = require("support.json")
 local render = require("generate.render")
 local repo = require("support.repo")
-local shell = require("support.shell")
+local proc = require("support.proc")
 
 local M = {}
 
@@ -372,8 +372,10 @@ end
 function M.verify_source(data, checkout)
     for _, key in ipairs(json.keys(data.sources)) do
         local source = data.sources[key]
-        local text =
-            shell.check({ "git", "-C", checkout, "show", source.revision .. ":" .. source.file })
+        local text = proc.check(
+            { "git", "show", source.revision .. ":" .. source.file },
+            repo.git_options(checkout)
+        )
         local lines = {}
         for line in (text .. "\n"):gmatch("(.-)\r?\n") do
             lines[#lines + 1] = line

@@ -9,8 +9,8 @@ local release = require("release.release")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
 local sandbox = require("tests.support.sandbox")
+local proc = require("support.proc")
 local sandbox_host = require("tests.support.sandbox_host")
-local shell = require("support.shell")
 local uv = require("support.uv")
 
 local M = {}
@@ -38,10 +38,10 @@ end
 
 --- Runs argv and returns its output, or raises with the output when it fails.
 ---@param argv string[]
----@param opts? support.ShellOptions
+---@param opts? support.CommandOptions
 ---@return string
 local function run(argv, opts)
-    local code, output = shell.run(argv, opts)
+    local code, output = proc.output(argv, opts)
     if code ~= 0 then
         refuse(("%s failed (%d):\n%s"):format(argv[1]:match("[^/]+$"), code, output))
     end
@@ -70,19 +70,11 @@ end
 
 --- Runs a Lua program given as text through the interpreter, with its arguments.
 local function run_source(lua, source, args, opts)
-    local path = os.tmpname()
-    files.write(path, source)
-    opts.stdin = path
     local argv = { lua, "-" }
     for _, value in ipairs(args or {}) do
         argv[#argv + 1] = value
     end
-    local ok, output = pcall(run, argv, opts)
-    os.remove(path)
-    if not ok then
-        error(output, 0)
-    end
-    return output
+    return run(argv, { cwd = opts.cwd, env = opts.env, unset = opts.unset, stdin = source })
 end
 
 --- The names installed in a rock tree.
@@ -359,7 +351,7 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
         files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
         local calculator
         local function check_failure(name, program, message, env)
-            local code, output = shell.run({ lua, program }, env)
+            local code, output = proc.output({ lua, program }, env)
             if code == 0 or not output:find(message, 1, true) then
                 refuse(name .. ": example failure did not propagate")
             end
@@ -469,7 +461,7 @@ end
 function M.drifted_from(source, root)
     local opts = repo.git_options(root or ROOT)
     local diff = { "git", "diff", "--quiet", source, "--", unpack(SOURCE_PATHS) }
-    if shell.run(diff, opts) ~= 0 then
+    if proc.output(diff, opts) ~= 0 then
         return true
     end
     return checkout_files(opts.cwd, false, unpack(SOURCE_PATHS)) ~= ""
@@ -494,7 +486,7 @@ function M.source_rock(spec, work, rocks, public_tag)
         if revision > 1 then
             local source_tag = "refs/tags/v" .. source
             local git = repo.git_options(ROOT)
-            local code, output = shell.run(
+            local code, output = proc.output(
                 { "git", "rev-parse", "--verify", "--quiet", source_tag .. "^{commit}" },
                 git
             )
@@ -612,8 +604,8 @@ local function check_release(work, rocks, lua, rt, cache, output, public_tag, op
         run({ "cp", spec, output .. "/" .. spec_name })
         run({ "cp", artifact, output .. "/" .. artifact_name })
         local hashes = {
-            [spec_name] = shell.sha256(output .. "/" .. spec_name),
-            [artifact_name] = shell.sha256(output .. "/" .. artifact_name),
+            [spec_name] = files.sha256(output .. "/" .. spec_name),
+            [artifact_name] = files.sha256(output .. "/" .. artifact_name),
         }
         local order = { spec_name, artifact_name }
         local sums = {}
