@@ -91,6 +91,26 @@ also run the check with a 3.3a client against the old daemon, which covers the
 
 ## Optional features
 
+Use `Server:capabilities():await()` to check a feature before attempting it.
+The [complete program](../examples/api/capabilities.lua) starts and stops its
+own daemon and checks named buffer deletion against it.
+
+The request uses the daemon release checked when the handle connected.
+It sends no tmux command. A pinned path is rechecked and a stale path
+returns `stale_generation`. With a named or default socket, the report
+describes the bound release until the runtime detects a change. Use a new
+connection for a fresh measurement.
+
+- `version` records the daemon's release at connection.
+- `features[id]` gives the requirement, affected APIs and commands, and
+  boolean `supported` decision.
+- `workarounds[id]` gives release-specific defect details and the boolean
+  `active` decision.
+
+Unknown IDs are absent. The report is an observation; later daemon changes do
+not update it. Editing it cannot change the library's command guards or a
+later report. Those guards still check every operation before dispatch.
+
 The 3.3a minimum covers subprocess commands, typed operations, snapshots and
 polling captures. Each feature below names its own release requirement. A
 refusal has a test that fails when the guard is removed.

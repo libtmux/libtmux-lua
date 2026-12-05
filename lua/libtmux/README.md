@@ -194,6 +194,10 @@ $ nvim --clean \
     -c 'luafile examples/nvim_snapshot.lua'
 ```
 
+`Server:capabilities` reports feature support for the daemon release checked
+when connecting. See the [compatibility guide][guide-capabilities] and the
+[complete example][example-capabilities].
+
 ### [`libtmux.query`][ref-query]: tables without tmux
 
 [`select`][ref-query-select] wraps Lua tables in a [`Selection`][ref-selection],
@@ -251,3 +255,5 @@ of a table. The [query guide][guide-query] lists the criteria both accept.
 [src-luv]: https://github.com/libtmux/libtmux-lua/blob/master/lua/libtmux/runtime/luv.lua
 [src-nvim]: https://github.com/libtmux/libtmux-lua/blob/master/lua/libtmux/runtime/nvim.lua
 [src-query]: https://github.com/libtmux/libtmux-lua/blob/master/lua/libtmux/query.lua
+[guide-capabilities]: https://github.com/libtmux/libtmux-lua/blob/master/docs/compatibility.md#optional-features
+[example-capabilities]: https://github.com/libtmux/libtmux-lua/blob/master/examples/api/capabilities.lua
