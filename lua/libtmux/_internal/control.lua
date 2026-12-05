@@ -375,7 +375,7 @@ local function invalidate_coverage(state, window)
                     watch,
                     failure(
                         "observation_gap",
-                        "pane coverage changed; reopen observation",
+                        "open a new watch on this observation after a pane coverage change",
                         "unknown"
                     )
                 )
