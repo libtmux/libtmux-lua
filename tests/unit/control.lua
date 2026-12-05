@@ -526,7 +526,7 @@ function M.test_parent_endpoint_lease_teardown_reports_a_gap_to_pending_watch()
     t.assertTrue(f.root:is_retired())
 end
 
-function M.test_subscription_cleanup_callback_overload_retires_removed_watch_waiter()
+function M.test_layout_change_retires_removed_watch_with_public_callback_at_capacity()
     local f = fixture(function(state)
         local watch = assert(state.connection:subscribe_format("%0", { "title" }):await())
         local other = assert(state.connection:watch_notifications():await())
@@ -543,7 +543,7 @@ function M.test_subscription_cleanup_callback_overload_retires_removed_watch_wai
     f.driver:drain()
     local retired = f.pending:is_retired()
     local _, err = f.pending:result()
-    local _, other_error = f.other:result()
+    local other_event, other_error = f.other:result()
     local stats = f.runtime:stats()
     if not retired then
         f.runtime:close()
@@ -551,8 +551,8 @@ function M.test_subscription_cleanup_callback_overload_retires_removed_watch_wai
     end
     t.assertTrue(retired, "removed format watch must retire its pending read")
     t.assertEquals(assert(err).code, "observation_gap")
-    t.assertEquals(assert(other_error).code, "connection_lost")
-    t.assertEquals(assert(other_error.cause).code, "queue_full")
+    t.assertNil(other_error)
+    t.assertEquals(assert(other_event).name, "layout-change")
     t.assertTrue(f.other:is_retired())
     t.assertTrue(f.root:is_retired())
     t.assertEquals(completed, 1)
@@ -560,6 +560,29 @@ function M.test_subscription_cleanup_callback_overload_retires_removed_watch_wai
     t.assertEquals(stats.resources, 0)
     t.assertEquals(stats.callbacks, 0)
     t.assertEquals(stats.bytes, 0)
+end
+
+function M.test_public_subscription_close_can_register_its_only_completion_slot()
+    local callbacks = 0
+    local f = fixture(function(state)
+        local formats = assert(state.observer:subscribe_format(state.pane, { "title" }):await())
+        local bytes = assert(state.observer:watch_pane(state.pane):await())
+        local closing = formats:close()
+        closing:on_complete(function(value, err)
+            t.assertNil(err, tostring(err))
+            t.assertTrue(value)
+            callbacks = callbacks + 1
+        end)
+        local value, err = closing:await()
+        t.assertNil(err, tostring(err))
+        t.assertTrue(value)
+        state.uv.pipes[2].read(nil, "%output %0 still watching\n")
+        t.assertEquals(assert(bytes:next():await()).data, "still watching")
+    end, { max_callbacks = 1 }, true)
+    local _, err = f.root:result()
+    t.assertNil(err, tostring(err))
+    t.assertEquals(callbacks, 1)
+    t.assertEquals(f.runtime:stats().bytes, 0)
 end
 
 function M.test_unlinked_covered_window_reports_loss_but_unrelated_window_does_not()

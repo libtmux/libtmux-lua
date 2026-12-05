@@ -159,13 +159,13 @@ local function compose(runtime, tasks, options, sequence)
                 next_index = next_index + 1
                 -- Keep admission deferred and scoped to this composition. Native
                 -- retirement bookkeeping records the outcome before cancellation.
-                local ok, cause = pcall(child.on_complete, child, function()
+                local registered, cause = child:_on_complete(function()
                     if parent:is_settled() or stopped then
                         return
                     end
                     launch(following)
                 end)
-                if not ok then
+                if not registered then
                     parent:cancel(cause)
                 end
             end)

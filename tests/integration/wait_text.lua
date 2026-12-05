@@ -1,5 +1,10 @@
 local host = rawget(_G, "vim")
 local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
+local case = assert(os.getenv("LIBTMUX_WAIT_CASE"))
+local limits = {}
+if case:match("^callbacks_") then
+    limits.max_callbacks = case == "callbacks_spare" and 2 or 1
+end
 
 local function must(value, err)
     if err then
@@ -22,7 +27,6 @@ end
 local function work(runtime)
     local binary, socket = assert(os.getenv("TMUX_BIN")), assert(os.getenv("TMUX_SOCKET"))
     local dir = assert(os.getenv("LIBTMUX_WAIT_DIR"))
-    local case = assert(os.getenv("LIBTMUX_WAIT_CASE"))
     local lua, script =
         assert(os.getenv("LIBTMUX_TEST_LUA")), assert(os.getenv("LIBTMUX_OUTPUT_SCRIPT"))
     local server = must(runtime:connect({ binary = binary, socket_path = socket }):await())
@@ -95,6 +99,51 @@ local function work(runtime)
             must(pane:wait_for_text("ALREADY", { interval = 60000, timeout = 3000 }):await())
         assert(found.matched_at_entry == true)
         assert(now() - started < 1000, "first read waited for the interval")
+    elseif limits.max_callbacks then
+        local entry = case == "callbacks_entry"
+        local reply = [[
+printf 'READY\n'
+IFS= read -r line
+[ "$line" = go ] || exit 1
+printf 'NEEDLE\n'
+exec /bin/cat
+]]
+        local pane, id =
+            program(entry and { lua, script, "stay", "NEEDLE" } or { "/bin/sh", "-c", reply })
+        settle(id, entry and "NEEDLE" or "READY")
+        if not entry then
+            signal_reads()
+        end
+        local request = pane:wait_for_text("NEEDLE", { interval = 1000, timeout = 5000 })
+        if not entry then
+            command({ "wait-for", "read" })
+            local deadline = now() + 3000
+            while runtime:stats().callbacks > 0 and now() < deadline do
+                sleep(0.01)
+            end
+            assert(runtime:stats().callbacks == 0, "the first read did not finish")
+        end
+        local deliveries = 0
+        request:on_complete(function(value, err)
+            local found = must(value, err)
+            assert(found.matched_at_entry == entry and found.text:find("NEEDLE", 1, true))
+            deliveries = deliveries + 1
+        end)
+        if limits.max_callbacks == 1 then
+            local ok, err = pcall(request.on_complete, request, function() end)
+            assert(not ok and err.code == "queue_full", "a second callback was admitted")
+        end
+        if not entry then
+            must(pane:send_text("go"):await())
+            must(pane:send_keys({ "Enter" }):await())
+        end
+        local found = must(request:await())
+        assert(found.matched_at_entry == entry and found.text:find("NEEDLE", 1, true))
+        assert(deliveries == 0, "the completion callback overtook the waiter")
+        command({ "display-message", "-p", "done" })
+        assert(deliveries == 1, "the completion callback did not run once")
+        local stats = runtime:stats()
+        assert(stats.active == 0 and stats.logical == 0 and stats.callbacks == 0)
     elseif case == "wrapped" then
         local pane, id = program({ lua, script, "stay", ("%078d"):format(0) .. "NEEDLE" })
         settle(id, "NEEDLE")
@@ -278,7 +327,7 @@ if host then
         return timer, err
     end
     adapter.start(work, function(value, err)
-        if err and os.getenv("LIBTMUX_WAIT_CASE") == "close" and err.code == "cancelled" then
+        if err and case == "close" and err.code == "cancelled" then
             -- Neovim quits from this callback whatever handles remain, so
             -- check every timer the runtime created.
             local live = 0
@@ -301,10 +350,10 @@ if host then
             io.stdout:write(value, "\n")
             host.cmd("qa!")
         end
-    end, {})
+    end, limits)
 else
-    local value, err = adapter.run(work, {})
-    if err and os.getenv("LIBTMUX_WAIT_CASE") == "close" and err.code == "cancelled" then
+    local value, err = adapter.run(work, limits)
+    if err and case == "close" and err.code == "cancelled" then
         value, err = "wait text PASS close", nil
     end
     if err then

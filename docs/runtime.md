@@ -131,6 +131,10 @@ counters.
 
 - Byte accounting covers queued callback and waiter delivery until transport
   retirement and delivery finish. Values you keep belong to your own budget.
+- `max_callbacks` counts outstanding registrations through
+  `request:on_complete`. A callback on `Server:batch()` or `watch:close()`
+  uses one slot. The runtime owns the continuations that run those
+  operations.
 - Timers use monotonic milliseconds and reject delays above 2,147,483,647 ms.
 - One-shot waits owned by the runtime, such as an observation's next event, use
   the separate `max_logical` limit until retirement and take no active or

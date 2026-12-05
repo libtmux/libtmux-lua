@@ -268,6 +268,39 @@ function tests.test_item_byte_and_callback_admission_are_bounded()
     lu.assertTrue(root:is_retired())
 end
 
+function tests.test_internal_completion_retains_bytes_and_scope_until_delivery()
+    local rt, driver = fixture({ max_bytes = 8, max_callbacks = 1 })
+    local op
+    local calls = {}
+    local root = rt:start(function()
+        op = operation(rt, 8)
+        local registered = op.request:_on_complete(function(value)
+            calls[#calls + 1] = value
+        end)
+        lu.assertIs(registered, op.request)
+        local duplicate, err = op.request:_on_complete(function() end)
+        lu.assertNil(duplicate)
+        lu.assertEquals(assert(err).code, "invalid_callback")
+        return "root"
+    end)
+    root:on_complete(function(value)
+        calls[#calls + 1] = value
+    end)
+    driver:drain()
+    lu.assertTrue(op.started)
+    lu.assertEquals(rt:stats().callbacks, 1)
+    op.settle("read")
+    op.retire()
+    lu.assertEquals(rt:stats().bytes, 8)
+    lu.assertEquals(calls, {})
+    lu.assertFalse(root:is_retired())
+    driver:drain()
+    lu.assertEquals(calls, { "read", "root" })
+    lu.assertEquals(rt:stats().bytes, 0)
+    lu.assertEquals(rt:stats().callbacks, 0)
+    lu.assertTrue(root:is_retired())
+end
+
 function tests.test_deadlines_cover_pending_and_started_requests()
     local rt, driver = fixture({ max_active = 1 })
     local active, pending, stopped
