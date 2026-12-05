@@ -15,6 +15,16 @@ Observation needs tmux 3.7 or newer.
   To wait for text on any release, use
   [`pane:wait_for_text`](panes.md#wait-for-text).
 
+Connecting to an existing tmux server borrows it. A reported tmux crash
+while closing a control client could end every session on that server,
+including unrelated ones. The crash remains unconfirmed through Lua.
+[Issue #110](https://github.com/libtmux/libtmux-lua/issues/110)
+
+When sessions on an existing server need to stay running, read the screen
+with [`pane:capture()`](panes.md#capture-and-text) or poll for expected text
+with [`pane:wait_for_text()`](panes.md#wait-for-text). For live output, use an
+[owned private server](runtime.md#start-a-private-server).
+
 Opening checks the daemon before spawning. The client's first command is a
 fence on the daemon's pid, start time and version, so a replaced daemon
 attaches nothing and reports `stale_generation`. Every client uses `-N`, so a
