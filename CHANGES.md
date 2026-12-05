@@ -10,6 +10,8 @@ Notable changes to `libtmux`.
 - Docs: The API export includes `examples/api/run.sh` for releases that use
   it to start tmux. Readers can run those releases’ examples with the
   supplied script.
+- Docs: The API export identifies the numbered rock named by the selected
+  checkout’s `release.json`, even when older rockspecs are present.
 - Runtime: `Runtime:start_server` starts a private tmux server and resolves to
   an `OwnedServer` with its `server` handle, its `socket_path` and `stop()`.
   The server lives in a new directory under `root` (the system temporary
