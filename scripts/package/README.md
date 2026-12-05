@@ -7,9 +7,10 @@ instead of downloading.
 
 It checks the development rock (license, changelog, module inventory,
 dependency closure, imports, the pure query example) and the release candidate
-in [release.json](../../release.json): its source rock, packed from the public
-tag or an isolated copy of the checkout, and the installed rockspec, license
-and changelog. With `luv` added it runs the installed snapshot and quickstart
+in [release.json](../../release.json): its source rock and the installed
+rockspec, license and changelog. A local initial revision packs the prepared
+checkout. A local packaging revision reads the existing source tag. Both use
+`zip`. With `luv` added it runs the installed snapshot and quickstart
 examples and every complete API program on a private tmux server, then proves a
 failing import and a failing runtime propagate and leave no server behind.
 

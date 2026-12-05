@@ -6,10 +6,10 @@ local repo = require("support.repo")
 local shell = require("support.shell")
 local M = {}
 
-local root
+local root, tree
 
 local function git(...)
-    shell.check({ "git", ... }, { cwd = root })
+    return shell.check({ "git", ... }, { cwd = root })
 end
 
 function M.setUp()
@@ -19,42 +19,31 @@ function M.setUp()
     files.write(root .. "/LICENSE", "MIT\n")
     git("init", "-q")
     git("add", ".")
-    git(
-        "-c",
-        "user.name=Drift fixture",
-        "-c",
-        "user.email=drift@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "Tagged source"
-    )
-    git("tag", "v0.1.1")
+    tree = assert(git("write-tree"):match("^(%x+)"))
 end
 
 function M.tearDown()
     fs.remove_tree(root)
 end
 
-function M.test_an_unchanged_checkout_matches_its_tag()
-    test.assertFalse(package_checks.drifted_from("v0.1.1", root))
+function M.test_an_unchanged_checkout_matches_its_source_tree()
+    test.assertFalse(package_checks.drifted_from(tree, root))
 end
 
 function M.test_a_changed_lua_source_is_drift()
     files.write(root .. "/lua/libtmux/init.lua", "return { changed = true }\n")
-    test.assertTrue(package_checks.drifted_from("v0.1.1", root))
+    test.assertTrue(package_checks.drifted_from(tree, root))
 end
 
 function M.test_a_changed_license_is_drift()
     files.write(root .. "/LICENSE", "MIT, amended\n")
-    test.assertTrue(package_checks.drifted_from("v0.1.1", root))
+    test.assertTrue(package_checks.drifted_from(tree, root))
 end
 
 function M.test_other_files_are_not_drift()
     files.write(root .. "/lua/libtmux/README.md", "Notes.\n")
     files.write(root .. "/README.md", "Notes.\n")
-    test.assertFalse(package_checks.drifted_from("v0.1.1", root))
+    test.assertFalse(package_checks.drifted_from(tree, root))
 end
 
 local function installed(content)
