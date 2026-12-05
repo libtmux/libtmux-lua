@@ -5,6 +5,7 @@ local gates = require("check.gates")
 local proc = require("support.proc")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
+local uv = require("support.uv")
 local M = {}
 
 local LUAJIT = runtime.executable_path(arg and arg[-1] or "luajit")
@@ -137,6 +138,28 @@ function M.test_suite_names_apply_only_to_the_unit_and_integration_gates()
         result.stderr,
         "suite names apply only to the unit and integration gates"
     )
+end
+
+function M.test_relative_check_uses_the_process_working_directory()
+    local directory = fs.mkdtemp("check-cwd-", repo.root .. "/.cache")
+    local executable = directory .. "/lua"
+    local env = gates.clean_environment(proc.environment())
+    env.PWD = "/"
+    local ok, result = pcall(function()
+        assert(uv.fs_symlink(LUAJIT, executable))
+        return proc.run({
+            LUAJIT,
+            "scripts/check/check.lua",
+            "unit",
+            "query",
+            "--lua",
+            executable:sub(#repo.root + 2),
+        }, { cwd = repo.root, env = env })
+    end)
+    fs.remove_tree(directory)
+    assert(ok, result)
+    test.assertEquals(result.code, 0, result.stderr)
+    test.assertStrContains(result.stdout, '"status":"PASS"')
 end
 
 function M.test_check_enters_the_sandbox_before_it_looks_for_a_tool()

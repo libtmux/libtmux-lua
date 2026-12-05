@@ -97,6 +97,12 @@ function M.check(argv, opts)
     return output
 end
 
+--- The process's physical working directory, also available before luv is installed.
+---@return string
+function M.cwd()
+    return (M.check({ "pwd", "-P" }):gsub("\n$", ""))
+end
+
 --- The SHA256 of a file, through whichever of sha256sum and shasum the host has.
 ---@param path string
 ---@return string

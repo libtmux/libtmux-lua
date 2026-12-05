@@ -33,7 +33,7 @@ function M.executable_path(name)
     end
     if found:sub(1, 1) ~= "/" then
         -- A build runs in another directory, so a relative path would stop naming it.
-        found = assert(os.getenv("PWD"), "PWD is unset") .. "/" .. found:gsub("^%./", "")
+        found = shell.cwd() .. "/" .. found:gsub("^%./", "")
     end
     local _, target = shell.run({ "readlink", "-f", found })
     target = target:match("[^\n]+") or found
