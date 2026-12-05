@@ -64,7 +64,13 @@ Coverage:
 ## Reading and closing
 
 `watch:next({ timeout = milliseconds })` returns a Request for one event. An
-absolute monotonic `deadline` also works.
+absolute `deadline` uses the runtime driver's clock. When you supply both,
+the runtime validates both and uses the earlier expiry.
+
+`timeout` must be from 0 to 2,147,483,647 milliseconds. `deadline` must be
+finite and at most that far in the future. An invalid limit returns
+`invalid_request`. If the request's deadline has already elapsed at
+submission, it returns `deadline_exceeded` before reading an event.
 
 - Only one read may be pending per watch; another returns `concurrent_read`.
 - Cancellation or deadline expiry detaches that waiter. The next read can

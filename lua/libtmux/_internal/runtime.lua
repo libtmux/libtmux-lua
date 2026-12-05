@@ -574,6 +574,35 @@ function Runtime:_admit()
     end
 end
 
+function Runtime:_deadline(timeout, deadline)
+    if timeout == nil and deadline == nil then
+        return nil
+    end
+    if
+        timeout ~= nil
+        and (type(timeout) ~= "number" or not (timeout >= 0 and timeout <= M.MAX_TIMER_DELAY))
+    then
+        return nil, "timeout must be from 0 to 2147483647 milliseconds"
+    end
+    local now = self._driver.now()
+    if deadline ~= nil then
+        if
+            type(deadline) ~= "number"
+            or deadline ~= deadline
+            or math.abs(deadline) == math.huge
+        then
+            return nil, "deadline must be a finite driver-clock time in milliseconds"
+        end
+        if deadline > now + M.MAX_TIMER_DELAY then
+            return nil, "deadline is more than 2147483647 ms away"
+        end
+    end
+    if timeout ~= nil then
+        return math.min(deadline or math.huge, now + timeout)
+    end
+    return deadline
+end
+
 function Runtime:_submit(spec, logical)
     local owner = self:_owner()
     if not owner then
@@ -589,28 +618,9 @@ function Runtime:_submit(spec, logical)
             "request needs a start function and nonnegative byte cost"
         )
     end
-    local deadline = spec.deadline
-    if spec.timeout ~= nil then
-        if
-            type(spec.timeout) ~= "number"
-            or spec.timeout < 0
-            or spec.timeout > M.MAX_TIMER_DELAY
-        then
-            return self:_rejected_request(
-                "invalid_request",
-                "request timeout must be finite and nonnegative"
-            )
-        end
-        deadline = self._driver.now() + spec.timeout
-    end
-    if
-        deadline ~= nil
-        and (type(deadline) ~= "number" or deadline ~= deadline or math.abs(deadline) == math.huge)
-    then
-        return self:_rejected_request("invalid_request", "request deadline must be finite")
-    end
-    if deadline and deadline - self._driver.now() > M.MAX_TIMER_DELAY then
-        return self:_rejected_request("invalid_request", "request deadline exceeds the timer limit")
+    local deadline, deadline_error = self:_deadline(spec.timeout, spec.deadline)
+    if deadline_error then
+        return self:_rejected_request("invalid_request", deadline_error)
     end
     local bytes = spec.bytes or 0
     local full = logical and self._logical >= self._limits.max_logical
@@ -632,12 +642,12 @@ function Runtime:_submit(spec, logical)
         self._pending[#self._pending + 1] = req
     end
     if deadline then
-        local remaining = deadline - self._driver.now()
-        if remaining <= 0 then
+        local now = self._driver.now()
+        if deadline <= now then
             expire(req)
             return req
         end
-        local ok, cancel = pcall(self._driver.timer, remaining, function()
+        local ok, cancel = pcall(self._driver.timer, deadline - now, function()
             expire(req)
         end)
         if not ok then

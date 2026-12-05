@@ -140,6 +140,9 @@ function M.test_whole_group_and_batch_validation_precedes_bound_side_effects()
                 return execution.command(rt, bound, { "mutate" }, { deadline = 1e20 })
             end,
             function()
+                return execution.command(rt, bound, { "mutate" }, { deadline = 1e20, timeout = 1 })
+            end,
+            function()
                 return execution.command(rt, bound, bad)
             end,
             function()

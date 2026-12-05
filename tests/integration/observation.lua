@@ -1,5 +1,46 @@
 local host = rawget(_G, "vim")
 local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
+local mode = os.getenv("LIBTMUX_OBSERVATION_CASE")
+
+---@diagnostic disable-next-line: different-requires
+local uv = host and (host.uv or host.loop) or require("luv")
+
+local function now()
+    return uv.hrtime() / 1e6
+end
+
+local function check_deadlines(watch)
+    local function rejected(options, code)
+        local request = watch:next(options)
+        if code == "invalid_request" then
+            assert(request:is_settled(), "an invalid deadline subscribed to the watch")
+        end
+        local value, err = request:await()
+        assert(value == nil and err and err.code == code, tostring(err and err.code))
+    end
+    for _, deadline in ipairs({ "soon", 1e15 }) do
+        rejected({ deadline = deadline }, "invalid_request")
+        rejected({ deadline = deadline, timeout = 750 }, "invalid_request")
+    end
+    for _, options in ipairs({
+        { deadline = now() - 1 },
+        { deadline = now() - 1, timeout = 750 },
+        { deadline = now() + 750, timeout = 0 },
+    }) do
+        local request = watch:next(options)
+        assert(request:is_settled(), "expired read subscribed to the watch")
+        local value, err = request:await()
+        assert(value == nil and err and err.code == "deadline_exceeded", tostring(err))
+    end
+    for _, options in ipairs({
+        { deadline = now() + 40, timeout = 10000 },
+        { deadline = now() + 10000, timeout = 40 },
+    }) do
+        local started = now()
+        rejected(options, "deadline_exceeded")
+        assert(now() - started < 1000, "the later limit extended the watch read")
+    end
+end
 
 local function work(runtime)
     local server = assert(runtime
@@ -31,6 +72,9 @@ local function work(runtime)
     assert(clients.stdout == "1\n", clients.stdout)
     local aw = assert(a:watch_pane(pane):await())
     local bw = assert(b:watch_pane(pane):await())
+    if mode == "deadlines" then
+        check_deadlines(aw)
+    end
     local format = assert(b:subscribe_format(pane, { "title", "dead" }):await())
     assert(format:close():await())
     local program = {
@@ -43,7 +87,8 @@ local function work(runtime)
     for _, watch in ipairs({ aw, bw }) do
         local bytes = ""
         repeat
-            local event = assert(watch:next({ timeout = 750 }):await())
+            local options = { timeout = 750, deadline = mode == "deadlines" and now() + 750 or nil }
+            local event = assert(watch:next(options):await())
             bytes = bytes .. event.data
             assert(rawequal(event.generation, generation))
         until bytes:find("READY", 1, true)
