@@ -358,6 +358,16 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
         local startup = directory .. "/capture-startup"
         files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
         local calculator
+        local function check_failure(name, program, message, env)
+            local code, output = shell.run({ lua, program }, env)
+            if code == 0 or not output:find(message, 1, true) then
+                refuse(name .. ": example failure did not propagate")
+            end
+            if #fs.list(temporary) > 0 then
+                refuse(name .. ": failing example left a server directory")
+            end
+        end
+
         for _, example in ipairs(manifest.examples) do
             local needed = example.min_tmux
             local need_major, need_minor
@@ -377,16 +387,15 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
             else
                 ran = ran + 1
                 local program = directory .. "/" .. example.file:match("[^/]+$")
-                local source = files.read(ROOT .. "/" .. example.file)
-                files.write(program, source)
-                if example.id == "watch_pane" then
-                    calculator = source
-                end
+                files.write(program, files.read(ROOT .. "/" .. example.file))
                 local example_env = child
                 if example.id == "capture" then
                     example_env = with_env(child, { ENV = startup })
                 end
                 local output = run({ lua, program }, example_env)
+                if example.id == "watch_pane" then
+                    calculator = program
+                end
                 if output ~= example.stdout then
                     refuse(
                         ("%s: complete example output differs: %q"):format(
@@ -400,6 +409,28 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
                         example.file:match("[^/]+$") .. ": complete example left a server directory"
                     )
                 end
+            end
+        end
+        if calculator then
+            local bin = directory .. "/calculator-bin"
+            fs.mkdir_p(bin)
+            local path = bin .. ":" .. (child.env.PATH or os.getenv("PATH") or "")
+            local env = with_env(child, { PATH = path })
+            for _, case in ipairs({
+                {
+                    "wrong-answer",
+                    "read -r line; echo 'answer: 41'; exec /bin/cat",
+                    "expected 42, calculator replied 41",
+                },
+                {
+                    "silent-calculator",
+                    "exec /bin/sleep 30",
+                    "calculator reply: request deadline expired",
+                },
+            }) do
+                files.write(bin .. "/awk", "#!/bin/sh\n" .. case[2] .. "\n")
+                assert(uv.fs_chmod(bin .. "/awk", 493))
+                check_failure(case[1], calculator, case[3], env)
             end
         end
         local failures = {
@@ -422,37 +453,10 @@ assert(ok, tostring(err))
                 "intentional example failure",
             },
         }
-        if calculator then
-            for _, case in ipairs({
-                {
-                    "wrong-answer",
-                    "read -r line; echo 'answer: 41'; exec /bin/cat",
-                    "expected 42, calculator replied 41",
-                },
-                {
-                    "silent-calculator",
-                    "exec /bin/sleep 30",
-                    "calculator reply: request deadline expired",
-                },
-            }) do
-                local source, replaced = calculator:gsub(
-                    "local calculator = %[%[.-%]%]",
-                    "local calculator = " .. string.format("%q", case[2])
-                )
-                assert(replaced == 1, "could not substitute the calculator for " .. case[1])
-                failures[#failures + 1] = { case[1], source, case[3] }
-            end
-        end
         for _, case in ipairs(failures) do
             local program = directory .. "/failure-" .. case[1] .. ".lua"
             files.write(program, case[2])
-            local code, output = shell.run({ lua, program }, child)
-            if code == 0 or not output:find(case[3], 1, true) then
-                refuse(case[1] .. ": example failure did not propagate")
-            end
-            if #fs.list(temporary) > 0 then
-                refuse(case[1] .. ": failing example left a server directory")
-            end
+            check_failure(case[1], program, case[3], child)
         end
     end)
     print(("PASS %d complete API programs and import/runtime failure cleanup"):format(ran))

@@ -29,12 +29,11 @@ release may change an API: pin an exact version and read the
 ## Quick start
 
 Send `19 + 23` to a calculator in a private tmux pane and read back `42`.
-The example starts and stops its own server. It uses control mode, which
-needs tmux 3.7 or newer.
+The example runs `awk` in its own tmux server and stops the server afterward.
+It reads the reply over control mode, which needs tmux 3.7 or newer.
 
-Clone the repository. The calculator starts a private tmux server with a
-method added after the published `0.1.1-1` rock. To try the published rock,
-run the [local query example](#packages).
+Clone the repository for `Runtime:start_server`. The published `0.1.1-1`
+rock can run the [local query example](#packages).
 
 ```console
 $ git clone https://github.com/libtmux/libtmux-lua.git && cd libtmux-lua
@@ -56,30 +55,15 @@ configured for the distribution's Lua.
 $ luarocks --local install luv 1.52.1-0
 ```
 
-```console
-$ eval "$(luarocks --local path)"
-```
-
-Use this checkout for the Lua examples in this shell. Keep the paths from
-LuaRocks so Lua can still load `luv`.
+Build the checkout's rock and add the local rocks to Lua's search paths.
 
 ```console
-$ export LUA_PATH="$PWD/lua/?.lua;$PWD/lua/?/init.lua;${LUA_PATH:-;}"
+$ luarocks --local make rockspecs/libtmux-scm-1.rockspec && \
+    eval "$(luarocks --local path)"
 ```
 
-If you already set a version-specific path such as `LUA_PATH_5_4`, use that
-name in both places in the export.
-
-Use the tmux on your `PATH`. The example takes its absolute executable
-path from `TMUX_BIN`.
-
-```console
-$ tmux_bin=$(sh -c 'command -v tmux') && \
-    case "$tmux_bin" in \
-      /*) export TMUX_BIN="$tmux_bin" ;; \
-      *) export TMUX_BIN="$PWD/$tmux_bin" ;; \
-    esac
-```
+Put tmux on your `PATH`. To select a particular build, set `TMUX_BIN` to
+its absolute path.
 
 On tmux 3.3a through 3.6b, try [typing into a pane and reading its
 screen][read-screen]. On tmux 3.7 or newer, run the calculator. Change the
@@ -787,7 +771,7 @@ Registry: [LuaRocks][luarocks-libtmux] · Changelog: [`CHANGES.md`](CHANGES.md) 
 Modules: [`lua/libtmux/`](lua/libtmux/README.md)
 
 To try the published `0.1.1-1` rock, open a fresh shell in the checkout.
-The query filters a Lua table and runs without a tmux server.
+The query filters a Lua table and runs without tmux or `luv`.
 
 ```console
 $ luarocks --local install libtmux 0.1.1-1 && \
@@ -797,11 +781,7 @@ $ luarocks --local install libtmux 0.1.1-1 && \
 %3	vim
 ```
 
-To install the checkout as a rock, run this from its root.
-
-```console
-$ luarocks --local make rockspecs/libtmux-scm-1.rockspec
-```
+To install the checkout as a rock, follow the [shell quick start](#quick-start).
 
 ## What it leaves out
 

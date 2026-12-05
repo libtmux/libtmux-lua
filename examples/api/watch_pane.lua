@@ -13,12 +13,6 @@ local a, b = assert(tonumber(left)), assert(tonumber(right))
 local question = ("%d + %d"):format(a, b)
 local expected = tostring(a + b)
 
-local calculator = [[
-while read -r left plus right; do
-    printf 'answer: %d\n' "$((left + right))"
-done
-]]
-
 local function must(value, err)
     if err ~= nil then
         error(tostring(err), 0)
@@ -43,7 +37,7 @@ end
 
 local function run(runtime)
     local owned = must(runtime:start_server({ binary = binary }):await())
-    local argv = { "/bin/sh", "-c", calculator }
+    local argv = { "awk", [[{ printf "answer: %d\n", $1 + $3; fflush() }]] }
     local options = { name = "calculator", argv = argv }
     local created = must(owned.server:new_session(options):await())
     local pane = created.pane

@@ -28,10 +28,11 @@ The [root README][root-readme] shows a first tmux program, and the
 
 ## Quick start
 
-Install the rock and add the local rocks tree to Lua's module paths:
+From a fresh shell at the repository root, install the published
+`0.1.1-1` rock to run the query below.
 
 ```console
-$ luarocks --local install libtmux
+$ luarocks --local install libtmux 0.1.1-1
 ```
 
 ```console
@@ -88,6 +89,9 @@ $ lua examples/native_query.lua
 `require("libtmux")` returns only the rock's `_VERSION`; the entry points are
 these modules.
 
+The live examples use the checkout's `Runtime:start_server`. Standalone
+Lua loads the SCM rock. Neovim loads the checkout from its runtime path.
+
 ### [`libtmux.runtime.luv`][ref-runtime-luv]: the standalone loop
 
 [`run(body, limits)`][ref-luv-run] drives a luv loop (`luv` rock) and returns
@@ -130,8 +134,8 @@ must(adapter.run(function(runtime)
 end))
 ```
 
-After the [setup for the complete examples][ex-setup], run this from the
-repository root:
+After [installing the checkout's SCM rock and luv][ex-setup], run this
+from the repository root.
 
 ```console
 $ lua examples/api/new_session.lua
@@ -181,11 +185,11 @@ end, function(snapshot, err)
 end)
 ```
 
-From the repository root, with `tmux` on Neovim's `PATH`:
+Run from the repository root with `tmux` on Neovim's `PATH`.
 
 ```console
-$ nvim \
-    --cmd 'set runtimepath+=.' \
+$ nvim --clean \
+    --cmd 'set runtimepath^=.' \
     -c 'luafile examples/nvim_snapshot.lua'
 ```
 

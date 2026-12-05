@@ -6,7 +6,9 @@ and imports, then runs the pure query example outside the checkout.
 
 With `luv` installed, the check runs the snapshot, quickstart and complete
 API examples on private tmux servers. It checks the output, cleanup and
-failure propagation. Network servers and ambient Lua paths are disabled.
+failure propagation. The calculator example also runs with workers that
+answer incorrectly or stay silent. Network servers and ambient Lua paths
+are disabled.
 
 The development build copies every file under `lua/`. In a Git checkout, a
 release rockspec must list the tracked and unignored Lua modules that go into
