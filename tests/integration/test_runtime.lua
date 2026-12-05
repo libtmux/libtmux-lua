@@ -2,16 +2,20 @@
 local test = require("luaunit")
 local child = require("tests.support.child")
 local fixture = require("tests.support.fixture")
+local files = require("support.files")
 local fs = require("support.fs")
 local repo = require("support.repo")
+local sandbox = require("tests.support.sandbox")
+local sandbox_host = require("tests.support.sandbox_host")
 local uv = require("support.uv")
 local M = {}
 
-local function run(argv, env)
-    return child.run(
-        argv,
-        { env = env or fixture.environment(), cwd = repo.root, timeout = fixture.DEADLINE }
-    )
+local function run(argv, env, timeout)
+    return child.run(argv, {
+        env = env or fixture.environment(),
+        cwd = repo.root,
+        timeout = timeout or fixture.DEADLINE,
+    })
 end
 
 --- The environment for Neovim, which runs the program in its own Lua.
@@ -29,6 +33,15 @@ local function nvim(...)
     return argv
 end
 
+local function snapshot_example()
+    return nvim("--cmd", "set runtimepath+=.", "-c", "luafile tests/support/nvim_example.lua")
+end
+
+local function release_snapshot(root, binary, ok, failure)
+    local released = sandbox_host.release(root, binary)
+    fixture.settle(ok, failure, #released.leaked == 0, sandbox_host.describe(released, root))
+end
+
 function M.test_foreign_luv_callback_cannot_drive_nested_loop()
     local result = run({ fixture.lua(), "tests/support/luv_reentry.lua" })
     test.assertEquals(result.code, 0, result.stderr)
@@ -44,26 +57,119 @@ end
 
 function M.test_neovim_example_starts_its_own_server_and_reports_the_pane_count()
     -- Short and under /tmp: the example's private directory must fit a socket path.
-    local root = fs.mkdtemp("t-")
+    local root = fs.mkdtemp(sandbox.PREFIX)
     local bin = fs.mkdtemp("libtmux-lua-")
+    local binary = fixture.tmux()
     local ok, failure = pcall(function()
         -- The example finds tmux with exepath, so name the selected build "tmux" on PATH.
-        assert(uv.fs_symlink(fixture.tmux(), bin .. "/tmux"))
+        assert(uv.fs_symlink(binary, bin .. "/tmux"))
         local env =
             nvim_environment({ TMPDIR = root, PATH = bin .. ":" .. (os.getenv("PATH") or "") })
-        local result = run(
-            nvim("--cmd", "set runtimepath+=.", "-c", "luafile tests/support/nvim_example.lua"),
-            env
-        )
+        local result = run(snapshot_example(), env, 3)
         test.assertEquals(result.code, 0, result.stdout .. result.stderr)
         test.assertEquals(result.stdout, "Panes: 1\n")
         test.assertEquals(fs.list(root), {}, "the example left its server directory")
     end)
     fs.remove_tree(bin)
-    fs.remove_tree(root)
-    if not ok then
-        error(failure, 0)
+    release_snapshot(root, binary, ok, failure)
+end
+
+-- A snapshot command records the owned processes, then waits indefinitely on the FIFO.
+local HOLD_SNAPSHOT = [[
+package.path, package.cpath = %q, %q
+local files = require("support.files")
+local proc = require("support.proc")
+local uv = require("support.uv")
+
+local binary = assert(os.getenv("WATCHDOG_TMUX"))
+local socket
+for index, word in ipairs(arg) do
+    if word == "-S" then
+        socket = arg[index + 1]
+    elseif word == "list-panes" then
+        local result = proc.run({
+            binary, "-N", "-S", assert(socket), "display-message", "-p", "-t", "demo:0.0",
+            "#{socket_path} #{pid} #{pane_pid}",
+        }, { stdin = "" })
+        assert(result.code == 0, result.stderr)
+        files.write(
+            assert(os.getenv("WATCHDOG_RECEIPT")),
+            tostring(uv.os_getpid()) .. "\n" .. result.stdout
+        )
+        local fifo = assert(io.open(assert(os.getenv("WATCHDOG_FIFO")), "r"))
+        fifo:read()
+        fifo:close()
+        os.exit(1)
     end
+end
+
+local result = proc.run({ binary, unpack(arg) }, { inherit = true })
+os.exit(result.signal == 0 and result.code or 128 + result.signal)
+]]
+
+local function release_listing(fifo, writer)
+    if writer then
+        -- A reader already on the FIFO gets EOF. A later open sees the missing path.
+        local removed, unlink_error = uv.fs_unlink(fifo)
+        local closed, close_error = uv.fs_close(writer)
+        assert(removed, unlink_error)
+        assert(closed, close_error)
+    end
+end
+
+local function retire_snapshot_program(program, fifo, writer, receipt)
+    local released, release_error = pcall(release_listing, fifo, writer)
+    local closed, close_error = true, nil
+    if program then
+        closed, close_error = pcall(program.close, program)
+    end
+    local receipt_text = fs.is_file(receipt) and files.read(receipt) or ""
+    local client = tonumber(receipt_text:match("^(%d+)\n"))
+    if client then
+        test.assertEquals(child.wait_gone({ client }, fixture.DEADLINE), {})
+    end
+    fixture.settle(released, release_error, closed, close_error)
+end
+
+function M.test_neovim_example_watchdog_retires_the_daemon_and_pane()
+    local root = fs.mkdtemp(sandbox.PREFIX)
+    local wrapper, receipt, fifo = root .. "/tmux", root .. "/receipt", root .. "/hold"
+    local binary = fixture.tmux()
+    local program, writer
+    local ok, failure = pcall(function()
+        files.write(
+            wrapper,
+            ("#!%s\n"):format(fixture.luajit()) .. HOLD_SNAPSHOT:format(package.path, package.cpath)
+        )
+        assert(uv.fs_chmod(wrapper, 448))
+        child.mkfifo(fifo)
+        writer = assert(uv.fs_open(fifo, "r+", 448))
+        local env = nvim_environment({
+            TMPDIR = root,
+            PATH = root .. ":" .. (os.getenv("PATH") or ""),
+            WATCHDOG_TMUX = binary,
+            WATCHDOG_RECEIPT = receipt,
+            WATCHDOG_FIFO = fifo,
+        })
+        program = child.spawn(snapshot_example(), { env = env, cwd = repo.root })
+        local result = program:finish(3)
+        test.assertEquals(result.code, 1, result.stdout .. result.stderr)
+        test.assertStrContains(result.stderr, "Neovim example did not report")
+        local client, socket, server, pane = files.read(receipt):match("^(%d+)\n(%S+) (%d+) (%d+)")
+        test.assertNotNil(pane, "the snapshot command did not record its fixture")
+        test.assertEquals(
+            child.wait_gone(
+                { tonumber(client), tonumber(server), tonumber(pane) },
+                fixture.DEADLINE
+            ),
+            {},
+            "the watchdog left a snapshot process running"
+        )
+        test.assertNil(fs.stat(socket), "the watchdog left its socket")
+    end)
+    local retired, retire_error = pcall(retire_snapshot_program, program, fifo, writer, receipt)
+    local released, release_error = pcall(release_snapshot, root, binary, retired, retire_error)
+    fixture.settle(ok, failure, released, release_error)
 end
 
 return M
