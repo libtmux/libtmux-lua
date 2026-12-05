@@ -449,6 +449,15 @@ function Bound:generation()
     return bindings[self].generation
 end
 
+function Bound:_checked_evidence()
+    local state = assert(bindings[self], "invalid endpoint")
+    local valid, err = verify(state)
+    if not valid then
+        return nil, err
+    end
+    return self:evidence()
+end
+
 function Bound:close()
     local state = assert(bindings[self], "invalid endpoint")
     invalidate(state, "endpoint closed", "endpoint_closed")
