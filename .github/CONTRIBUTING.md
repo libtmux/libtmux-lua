@@ -134,18 +134,18 @@ program under luv and under Neovim. Run one by name:
 $ mise exec -- luajit scripts/check/check.lua integration buffer
 ```
 
-The package gate builds the development rock and installs it into its own
-temporary prefix. Network servers and ambient Lua paths are disabled. Imports
-and the native query example execute outside the checkout. Missing
-dependencies fail locally. The package uses the [MIT license](../LICENSE). The
-gate verifies the installed rockspec and license against the source files. No
-release artifacts are published.
+The package gate builds the SCM rock and installs it into its own temporary
+prefix. It checks the installed metadata and imports, then runs the pure
+query, snapshot, quickstart and complete API examples outside the checkout.
+Live examples use private tmux servers. The gate disables network servers
+and ambient Lua paths. Missing dependencies fail locally.
 
-The same gate checks the core release candidate in [release.json](../release.json).
-It packs the canonical rockspec with the prepared checkout's source, installs
-the resulting source rock outside the checkout, and runs the pure query and
-live snapshot examples. A packaging-only revision uses the existing source
-tag's files. The publication workflow fetches the real public source tag.
+```console
+$ mise exec -- luajit scripts/check/check.lua package
+```
+
+Use the [release candidate check](#prepare-a-version) to validate a numbered
+rockspec and retain its artifacts.
 
 Select a specific tmux binary through `LIBTMUX_TEST_TMUX` (`TMUX_BIN` remains
 accepted as a fallback; empty or whitespace-only values count as unset). Run
@@ -475,8 +475,10 @@ $ luajit scripts/package/main.lua \
 
 This checks the actual source rock and records the checkout commit, dirty
 state and source method in `candidate.json`. Local candidates are explicitly
-marked `local-fixture`; publication refuses them. PR CI retains a
-`release-candidate` artifact with the same checks, without registry secrets.
+marked `local-fixture`. PR CI rehearses an untagged candidate and retains a
+`release-candidate` artifact. It checks the exact release tag, including
+`rocks/VERSION-REVISION` for a packaging revision. Tag pushes validate the
+public source and retain the artifacts publication uses.
 
 ### Configure publishing
 

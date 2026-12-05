@@ -119,8 +119,7 @@ for name, path in pairs(build.modules) do print("module\t" .. name .. "\t" .. pa
 --- Checks the rockspec's license, version, tag, dependencies and module inventory.
 function M.inspect_spec(spec, source_root, expected_dependencies, lua, opts, rock_version)
     rock_version = rock_version or "scm-1"
-    local source_version = release.identity(release.candidate(ROOT))
-    local tag = rock_version == "scm-1" and "" or "v" .. source_version
+    local tag = rock_version == "scm-1" and "" or "v" .. release.identity(rock_version)
     local output =
         run_source(lua, INSPECT, { spec, rock_version, tag, "git+" .. release.REPOSITORY }, opts)
     local dependencies, modules = {}, {}
@@ -225,16 +224,21 @@ end
 
 --- Imports the installed rock from outside the checkout and, for the core, runs the pure query
 --- example with every external I/O call refused.
-function M.import_installed(name, prefix, version, lua, opts)
+function M.import_installed(name, prefix, version, lua, opts, source_version)
     local child = with_env(opts, installed_paths(prefix, version))
     local source = 'local tests = dofile("imports.lua")\n'
         .. "tests.test_core_and_query_import_without_effects()\n"
         .. 'local core = require("libtmux")\n'
-    local source_version = release.identity(release.candidate(ROOT))
-    source = source
-        .. ('assert(core._VERSION == "%s", "installed source version mismatch")\n'):format(
-            source_version
-        )
+    if source_version then
+        source = source
+            .. ('assert(core._VERSION == %q, "installed source version mismatch")\n'):format(
+                source_version
+            )
+    else
+        source = source
+            .. 'assert(type(core._VERSION) == "string" and core._VERSION ~= "", '
+            .. '"invalid installed source version")\n'
+    end
     if name == "libtmux" then
         source = source
             .. 'for _, dep in ipairs({"luv", "lunajson"}) do\n'
@@ -494,6 +498,15 @@ function M.source_rock(spec, work, rocks, public_tag)
     return artifact
 end
 
+local function check_installed_examples(work, prefix, rocks, rt, cache, opts)
+    -- Add the standalone adapter dependency after proving the core dependency boundary.
+    rocks({ "--tree=" .. cache, "pack", "luv", M.DEPENDENCIES.luv }, { cwd = work })
+    local luv = packed_rock(work, "luv-" .. M.DEPENDENCIES.luv .. ".")
+    rocks({ "--tree=" .. prefix, "install", "--deps-mode=one", luv }, { cwd = work })
+    M.live_example(prefix, rt.version, rt.executable, opts)
+    M.complete_api_examples(prefix, rt.version, rt.executable, work, opts)
+end
+
 local function check_release(work, rocks, lua, rt, cache, output, public_tag, opts)
     local rock_version = release.candidate(ROOT)
     release.prepare(ROOT, rock_version, true)
@@ -516,13 +529,9 @@ local function check_release(work, rocks, lua, rt, cache, output, public_tag, op
         rock_version,
         unzip_entry(artifact, "libtmux-lua/CHANGES.md")
     )
-    M.import_installed("libtmux", prefix, rt.version, lua, with_env(opts, {}))
-    -- Add the explicit standalone adapter dependency only after proving the core boundary.
-    rocks({ "--tree=" .. cache, "pack", "luv", M.DEPENDENCIES.luv }, { cwd = work })
-    local luv = packed_rock(work, "luv-" .. M.DEPENDENCIES.luv .. ".")
-    rocks({ "--tree=" .. prefix, "install", "--deps-mode=one", luv }, { cwd = work })
-    M.live_example(prefix, rt.version, lua, opts)
-    M.complete_api_examples(prefix, rt.version, lua, work, opts)
+    local source_version = release.identity(rock_version)
+    M.import_installed("libtmux", prefix, rt.version, lua, with_env(opts, {}), source_version)
+    check_installed_examples(work, prefix, rocks, rt, cache, opts)
     if output then
         fs.mkdir_p(output)
         local spec_name = spec:match("[^/]+$")
@@ -568,6 +577,7 @@ end
 
 --- Builds the development rock, installs it into its own tree and imports it from outside the
 --- checkout.
+---@return string prefix
 function M.check_core(work, rocks, lua, version, opts)
     local spec = ROOT .. "/rockspecs/libtmux-scm-1.rockspec"
     M.inspect_spec(spec, "lua", { lua = true }, lua, with_env(opts, {}))
@@ -592,10 +602,15 @@ function M.check_core(work, rocks, lua, version, opts)
     end
     M.inspect_installed_license("libtmux", prefix, version)
     M.inspect_installed_changelog("libtmux", prefix, version)
+    local entry = ("%s/share/lua/%s/libtmux/init.lua"):format(prefix, version)
+    if files.read(entry) ~= files.read(ROOT .. "/lua/libtmux/init.lua") then
+        refuse("libtmux: installed entry differs from the checkout")
+    end
     M.import_installed("libtmux", prefix, version, lua, with_env(opts, {}))
     print(
         "PASS libtmux: built artifact, isolated install, MIT license, changelog, imports, closure"
     )
+    return prefix
 end
 
 ---@class package.Options
@@ -651,10 +666,12 @@ function M.main(options)
         }) do
             files.write(work .. "/" .. row[2], files.read(ROOT .. "/" .. row[1]))
         end
-        if not options.release then
-            M.check_core(work, rocks, lua, version, opts)
+        if options.release then
+            check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)
+        else
+            local prefix = M.check_core(work, rocks, lua, version, opts)
+            check_installed_examples(work, prefix, rocks, rt, cache, opts)
         end
-        check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)
     end)
     fs.remove_tree(work)
     if not ok then

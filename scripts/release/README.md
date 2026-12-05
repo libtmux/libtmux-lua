@@ -1,14 +1,15 @@
 # Release preparation
 
 `main.lua` prepares an explicit LuaRocks version, guards publication and, in
-the Publish workflow only, publishes the verified artifacts. `prepare`,
-`changelogs` and `verify` never commit, tag, push or upload.
+the Publish workflow only, publishes the verified artifacts. The other
+commands check or prepare local release data.
 
 | Command | Does |
 | --- | --- |
 | `prepare VERSION` | Writes `release.json`, `libtmux._VERSION`, the versioned rockspec (from `luarocks new_version`, formatted by StyLua) and the changelog heading. |
 | `prepare --check` | Checks the version in `release.json`. When its release tag exists locally, the versioned rockspec must match the file at that tag byte for byte. An untagged candidate takes its module list from the development rockspec. |
 | `changelogs` | Requires CHANGES.md to open with the rock's name and hold an `## Unreleased` section. |
+| `candidate-pending --github-output FILE` | Records whether the candidate's exact publication tag is absent from the local refs. |
 | `verify --event FILE --commit SHA` | The publication guard: a canonical tag push, a clean checkout of the tested commit on `origin/master`, and, with `--artifacts DIR`, the retained artifacts' checksums. |
 | `upload --artifacts DIR` | Runs `luarocks upload` for the candidate's rockspec and source rock, with the temporary key in `LUAROCKS_API_KEY`. It stops before `luarocks` runs when the key is empty. |
 | `github-release --tag TAG --artifacts DIR --bundle FILE` | Copies the attestation bundle beside the artifacts and runs `gh release create TAG --verify-tag` with the artifacts, `SHA256SUMS`, `candidate.json` and the bundle. A version whose source ends in `alphaN`, `betaN` or `rcN` is marked a pre-release. It refuses a missing asset. |
@@ -16,11 +17,12 @@ the Publish workflow only, publishes the verified artifacts. `prepare`,
 ## Who runs it
 
 - The `generated` gate runs `prepare --check` and `changelogs`.
-- The `Validate release artifacts` step of [ci.yml](../../.github/workflows/ci.yml)
-  and the upload job of [publish.yml](../../.github/workflows/publish.yml) run
-  `verify`. That job then runs `upload` and `github-release`; both start
-  `luarocks` or `gh` through `support.proc`, so the job installs the `live`
-  rocks.
+- [CI](../../.github/workflows/ci.yml) uses `candidate-pending` before
+  rehearsing a candidate. A packaging revision checks its `rocks/` tag.
+  This step needs Git with `show-ref --exists`, available in Git 2.43.
+- CI validates tag pushes with `verify`. The upload job in
+  [publish.yml](../../.github/workflows/publish.yml) verifies the artifacts
+  before running `upload` and `github-release`.
 - A maintainer runs `prepare`, as
   [CONTRIBUTING.md](../../.github/CONTRIBUTING.md#prepare-a-version) describes.
 
