@@ -35,10 +35,11 @@ end
 
 function M.test_the_committed_option_files_are_what_the_catalog_generates()
     local data = options.load_catalog()
-    test.assertEquals(
-        options.generate_lua(data),
-        committed("lua/libtmux/_internal/options_catalog.lua")
-    )
+    local original = json.encode(data)
+    local source = options.generate_lua(data)
+    test.assertEquals(source, committed("lua/libtmux/_internal/options_catalog.lua"))
+    test.assertEquals(options.generate_lua(data), source)
+    test.assertEquals(json.encode(data), original)
     test.assertEquals(options.generate_docs(data), committed("docs/options-reference.md"))
 end
 

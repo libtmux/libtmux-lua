@@ -112,6 +112,16 @@ function tests.test_types_choices_and_bounds_are_selected_per_release()
     test.assertEquals(assert(err).code, "unknown_option")
 end
 
+function tests.test_colour_descriptors_distinguish_string_storage_from_numeric_colours()
+    local options = catalog()
+    local current = assert(options.lookup("3.8", "cursor-colour"))
+    test.assertEquals(current.native_type, "colour")
+    test.assertEquals(current.storage_type, "string")
+    local legacy = assert(options.lookup("3.7d", "cursor-colour"))
+    test.assertEquals(legacy.native_type, "colour")
+    test.assertNil(legacy.storage_type)
+end
+
 function tests.test_array_element_types_and_hook_family_do_not_conflate_commands()
     local options = catalog()
     local palette = assert(options.lookup("3.7c", "pane-colours"))

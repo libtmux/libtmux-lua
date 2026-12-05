@@ -5,6 +5,7 @@ local M = {}
 ---@class libtmux.OptionDescriptor
 ---@field name string
 ---@field native_type 'string'|'number'|'key'|'colour'|'flag'|'choice'|'command'
+---@field storage_type? 'string' Native storage type for string-backed colours.
 ---@field scope_bits integer
 ---@field scopes ('server'|'session'|'window'|'pane')[]
 ---@field flags_bits integer
@@ -3084,6 +3085,7 @@ local definitions = {
         scope_bits = 12,
         scopes = { "window", "pane" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0237 = {
@@ -3107,6 +3109,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0239 = {
@@ -3118,6 +3121,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0240 = {
@@ -3129,6 +3133,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0241 = {
@@ -3140,6 +3145,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0242 = {
@@ -3151,6 +3157,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0243 = {
@@ -3162,6 +3169,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0244 = {
@@ -3173,6 +3181,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0245 = {
@@ -3184,6 +3193,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0246 = {
@@ -3195,6 +3205,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0247 = {
@@ -3206,6 +3217,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0248 = {
@@ -3217,6 +3229,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0249 = {
@@ -3228,6 +3241,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0250 = {
@@ -3239,6 +3253,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0251 = {
@@ -3250,6 +3265,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0252 = {
@@ -3261,6 +3277,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0253 = {
@@ -3272,6 +3289,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0254 = {
@@ -3283,6 +3301,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0255 = {
@@ -3294,6 +3313,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0256 = {
@@ -3305,6 +3325,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0257 = {
@@ -3316,6 +3337,7 @@ local definitions = {
         scope_bits = 1,
         scopes = { "server" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0258 = {
@@ -3327,6 +3349,7 @@ local definitions = {
         scope_bits = 2,
         scopes = { "session" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0259 = {
@@ -3338,6 +3361,7 @@ local definitions = {
         scope_bits = 2,
         scopes = { "session" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0260 = {
@@ -3349,6 +3373,7 @@ local definitions = {
         scope_bits = 4,
         scopes = { "window" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0261 = {
@@ -3360,6 +3385,7 @@ local definitions = {
         scope_bits = 4,
         scopes = { "window" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0262 = {
@@ -3382,6 +3408,7 @@ local definitions = {
         scope_bits = 4,
         scopes = { "window" },
         separator = nil,
+        storage_type = "string",
         style = false,
     },
     d0264 = {

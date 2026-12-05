@@ -59,6 +59,32 @@ local function work(runtime)
         assert(must(server:get_option("buffer-limit"):await()).value == 23)
         local listed = must(session:list_options():await())
         assert(find(listed, "@literal").value == literal)
+    elseif mode == "colours" then
+        must(session:set_option("status-bg", "colour42"):await())
+        local palette = must(session:get_option("status-bg"):await())
+        assert(palette.present and palette.type == "colour" and palette.value == "colour42")
+        local version = os.getenv("TMUX_DAEMON_VERSION")
+        if version == "3.8" or version == "next-3.9" then
+            local colour = "#{?#{==:a b,a b},red,green}"
+            must(window:set_option("cursor-colour", colour):await())
+            local record = must(pane:get_option("cursor-colour"):await())
+            assert(record.present and record.inherited and record.type == "colour")
+            assert(
+                record.value == colour,
+                ("inherited colour was %q"):format(tostring(record.value))
+            )
+            local listed = find(must(window:list_options():await()), "cursor-colour")
+            assert(listed.present and not listed.inherited and listed.value == colour)
+            must(pane:set_option("cursor-colour", ""):await())
+            record = must(pane:get_option("cursor-colour", { inherit = false }):await())
+            assert(record.present and not record.inherited and record.value == "")
+            rejected(pane:set_option("cursor-colour", "red", { append = true }), "invalid_options")
+            must(pane:unset_option("cursor-colour"):await())
+            assert(must(pane:get_option("cursor-colour"):await()).value == colour)
+            must(server:set_option("dark-theme-red", colour):await())
+            record = must(server:get_option("dark-theme-red"):await())
+            assert(record.present and record.type == "colour" and record.value == colour)
+        end
     elseif mode == "scalar_scopes" then
         must(server:set_option("mouse", false, global):await())
         local record = must(session:get_option("mouse"):await())
