@@ -14,6 +14,9 @@ Notable changes to `libtmux`.
   checkout’s `release.json`, even when older rockspecs are present.
 - Docs: The API reference for `v0.1.0alpha1` can be built from its own Lua
   types. Each release must export the classes and aliases its source declares.
+- Docs: Guides and Lua examples appear once when you rebuild the API reference
+  or change its output directory. The exporter preserves an existing guide or
+  example directory that belongs to another project.
 - Runtime: `Runtime:start_server` starts a private tmux server and resolves to
   an `OwnedServer` with its `server` handle, its `socket_path` and `stop()`.
   The server lives in a new directory under `root` (the system temporary
