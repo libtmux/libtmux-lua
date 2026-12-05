@@ -19,7 +19,8 @@ M.DEPENDENCIES = { luv = "1.52.1-0" }
 -- into doc/.
 M.INSTALLED_CHANGELOGS = { libtmux = "doc/CHANGES.md" }
 -- What a source rock carries from its tag. A change to one of these after the tag is drift.
-M.SOURCE_PATHS = { ":(glob)lua/**/*.lua", "LICENSE" }
+local LUA_MODULES = ":(glob)lua/**/*.lua"
+local SOURCE_PATHS = { LUA_MODULES, "LICENSE" }
 
 local function refuse(message)
     error(message, 0)
@@ -105,6 +106,38 @@ function M.only(set, name)
     return set[name] == true and next(set, name) == nil and next(set) == name
 end
 
+-- Git excludes ignored, untracked scratch files when it copies a checkout for LuaRocks.
+local function checkout_files(root, include_tracked, ...)
+    local argv = { "git", "ls-files", "-z", "--others", "--exclude-standard" }
+    if include_tracked then
+        argv[#argv + 1] = "--cached"
+    end
+    argv[#argv + 1] = "--"
+    for _, path in ipairs({ ... }) do
+        argv[#argv + 1] = path
+    end
+    return run(argv, { cwd = root })
+end
+
+local function lua_modules(root, release_source)
+    local modules = {}
+    if release_source and fs.stat(root .. "/.git") then
+        for path in checkout_files(root, true, LUA_MODULES):gmatch("([^%z]+)") do
+            if fs.is_file(root .. "/" .. path) then
+                modules[path] = true
+            end
+        end
+    else
+        -- The development build copies the entire lua directory. Unpacked archives have no index.
+        for _, relative in ipairs(fs.walk(root .. "/lua")) do
+            if relative:match("%.lua$") then
+                modules["lua/" .. relative] = true
+            end
+        end
+    end
+    return modules
+end
+
 local INSPECT = [[
 assert(loadfile(arg[1]))()
 assert(description.license == "MIT", "package license must be MIT")
@@ -117,7 +150,7 @@ for name, path in pairs(build.modules) do print("module\t" .. name .. "\t" .. pa
 ]]
 
 --- Checks the rockspec's license, version, tag, dependencies and module inventory.
-function M.inspect_spec(spec, source_root, expected_dependencies, lua, opts, rock_version)
+function M.inspect_spec(spec, root, expected_dependencies, lua, opts, rock_version)
     rock_version = rock_version or "scm-1"
     local tag = rock_version == "scm-1" and "" or "v" .. release.identity(rock_version)
     local output =
@@ -141,21 +174,10 @@ function M.inspect_spec(spec, source_root, expected_dependencies, lua, opts, roc
             refuse(spec:match("[^/]+$") .. ": unexpected dependencies")
         end
     end
-    for _, relative in ipairs(fs.walk(ROOT .. "/" .. source_root)) do
-        if relative:match("%.lua$") and not modules[source_root .. "/" .. relative] then
-            refuse(
-                spec:match("[^/]+$")
-                    .. ": module inventory differs: "
-                    .. source_root
-                    .. "/"
-                    .. relative
-            )
-        end
-    end
-    local discovered = {}
-    for _, relative in ipairs(fs.walk(ROOT .. "/" .. source_root)) do
-        if relative:match("%.lua$") then
-            discovered[source_root .. "/" .. relative] = true
+    local discovered = lua_modules(root, rock_version ~= "scm-1")
+    for path in pairs(discovered) do
+        if not modules[path] then
+            refuse(spec:match("[^/]+$") .. ": module inventory differs: " .. path)
         end
     end
     for path in pairs(modules) do
@@ -393,11 +415,12 @@ end
 ---@param root? string
 ---@return boolean
 function M.drifted_from(source, root)
-    local argv = { "git", "diff", "--quiet", source, "--" }
-    for _, path in ipairs(M.SOURCE_PATHS) do
-        argv[#argv + 1] = path
+    local opts = { cwd = root or ROOT }
+    local diff = { "git", "diff", "--quiet", source, "--", unpack(SOURCE_PATHS) }
+    if shell.run(diff, opts) ~= 0 then
+        return true
     end
-    return shell.run(argv, { cwd = root or ROOT }) ~= 0
+    return checkout_files(opts.cwd, false, unpack(SOURCE_PATHS)) ~= ""
 end
 
 local function unzip_entry(artifact, name)
@@ -440,10 +463,7 @@ function M.source_rock(spec, work, rocks, public_tag)
             )
             run({ "tar", "-x", "-C", repository, "-f", archive })
         else
-            local listing = run(
-                { "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard" },
-                { cwd = ROOT }
-            )
+            local listing = checkout_files(ROOT, true)
             for filename in listing:gmatch("([^%z]+)") do
                 if fs.is_file(ROOT .. "/" .. filename) then
                     fs.mkdir_p((repository .. "/" .. filename):match("^(.*)/[^/]+$"))
@@ -469,10 +489,8 @@ function M.source_rock(spec, work, rocks, public_tag)
             actual[name] = true
         end
     end
-    for _, relative in ipairs(fs.walk(ROOT .. "/lua")) do
-        if relative:match("%.lua$") then
-            expected["libtmux-lua/lua/" .. relative] = ROOT .. "/lua/" .. relative
-        end
+    for path in pairs(lua_modules(ROOT, true)) do
+        expected["libtmux-lua/" .. path] = ROOT .. "/" .. path
     end
     for name in pairs(actual) do
         if not expected[name] then
@@ -511,7 +529,7 @@ local function check_release(work, rocks, lua, rt, cache, output, public_tag, op
     local rock_version = release.candidate(ROOT)
     release.prepare(ROOT, rock_version, true)
     local spec = ROOT .. "/rockspecs/libtmux-" .. rock_version .. ".rockspec"
-    M.inspect_spec(spec, "lua", { lua = true }, lua, with_env(opts, {}), rock_version)
+    M.inspect_spec(spec, ROOT, { lua = true }, lua, with_env(opts, {}), rock_version)
     rocks({ "--tree=" .. work .. "/lint-tree", "lint", spec }, { cwd = work })
     local artifact = M.source_rock(spec, work, rocks, public_tag)
     local prefix = work .. "/installed-release"
@@ -580,7 +598,7 @@ end
 ---@return string prefix
 function M.check_core(work, rocks, lua, version, opts)
     local spec = ROOT .. "/rockspecs/libtmux-scm-1.rockspec"
-    M.inspect_spec(spec, "lua", { lua = true }, lua, with_env(opts, {}))
+    M.inspect_spec(spec, ROOT, { lua = true }, lua, with_env(opts, {}))
     local build = work .. "/build-libtmux"
     fs.mkdir_p(build)
     fs.copy_tree(ROOT .. "/lua", build .. "/lua")
