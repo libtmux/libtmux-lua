@@ -357,6 +357,7 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
         -- Input can reach the terminal before the interactive shell draws its prompt.
         local startup = directory .. "/capture-startup"
         files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
+        local calculator
         for _, example in ipairs(manifest.examples) do
             local needed = example.min_tmux
             local need_major, need_minor
@@ -376,7 +377,11 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
             else
                 ran = ran + 1
                 local program = directory .. "/" .. example.file:match("[^/]+$")
-                files.write(program, files.read(ROOT .. "/" .. example.file))
+                local source = files.read(ROOT .. "/" .. example.file)
+                files.write(program, source)
+                if example.id == "watch_pane" then
+                    calculator = source
+                end
                 local example_env = child
                 if example.id == "capture" then
                     example_env = with_env(child, { ENV = startup })
@@ -417,6 +422,27 @@ assert(ok, tostring(err))
                 "intentional example failure",
             },
         }
+        if calculator then
+            for _, case in ipairs({
+                {
+                    "wrong-answer",
+                    "read -r line; echo 'answer: 41'; exec /bin/cat",
+                    "expected 42, calculator replied 41",
+                },
+                {
+                    "silent-calculator",
+                    "exec /bin/sleep 30",
+                    "calculator reply: request deadline expired",
+                },
+            }) do
+                local source, replaced = calculator:gsub(
+                    "local calculator = %[%[.-%]%]",
+                    "local calculator = " .. string.format("%q", case[2])
+                )
+                assert(replaced == 1, "could not substitute the calculator for " .. case[1])
+                failures[#failures + 1] = { case[1], source, case[3] }
+            end
+        end
         for _, case in ipairs(failures) do
             local program = directory .. "/failure-" .. case[1] .. ".lua"
             files.write(program, case[2])

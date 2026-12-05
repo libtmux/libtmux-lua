@@ -176,9 +176,9 @@
         "libtmux.Observation:watch_pane"
       ],
       "file": "examples/api/watch_pane.lua",
-      "description": "Stream a pane's output from a control-mode observation and wait for typed text to arrive.",
+      "description": "Send an addition expression to a calculator pane and read its reply over control mode.",
       "min_tmux": "3.7",
-      "stdout": "output: watched\n"
+      "stdout": "19 + 23 = 42\n"
     },
     {
       "id": "vote_counter",
