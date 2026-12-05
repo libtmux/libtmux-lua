@@ -76,6 +76,8 @@ Notable changes to `libtmux`.
 - Await `Server:run_program(argv)` for a program’s exit code or signal, terminal
   output and final tmux screen. Await `Server:start_program(argv)` to send text
   or keys to its pane before waiting for it to finish. (#107)
+- The Lua API reference keeps names such as `libtmux.NamedLayout` in field
+  and return types.
 
 ## 0.1.1-1 (2026-11-01)
 
