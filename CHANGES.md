@@ -17,6 +17,10 @@ Notable changes to `libtmux`.
 - Docs: Guides and Lua examples appear once when you rebuild the API reference
   or change its output directory. The exporter preserves an existing guide or
   example directory that belongs to another project.
+- `libtmux.option_names`, `libtmux.hook_names` and
+  `libtmux.setting_descriptor` describe the settings of an exact tmux release.
+  Lookups for an unlisted release return `unsupported_version` and name the
+  release whose settings are unknown. (#51, #100, #101)
 - Runtime: `Runtime:start_server` starts a private tmux server and resolves to
   an `OwnedServer` with its `server` handle, its `socket_path` and `stop()`.
   The server lives in a new directory under `root` (the system temporary
