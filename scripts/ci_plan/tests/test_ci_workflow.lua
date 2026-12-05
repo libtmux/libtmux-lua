@@ -452,8 +452,28 @@ local function archive_problems(job)
     return found
 end
 
---- The steps whose `run:` block holds more than one command: SCRIPTS.md keeps only `run:` lines
---- that call one command. A backslash continues a command onto the next line.
+local function has_command_separator(command)
+    local quote, escaped
+    for index = 1, #command do
+        local char = command:sub(index, index)
+        if escaped then
+            escaped = false
+        elseif char == "\\" and quote ~= "'" then
+            escaped = true
+        elseif quote then
+            if char == quote then
+                quote = nil
+            end
+        elseif char == "'" or char == '"' then
+            quote = char
+        elseif char == "|" or char == ";" or command:sub(index, index + 1) == "&&" then
+            return true
+        end
+    end
+    return false
+end
+
+--- Counts shell commands in run steps, including pipelines on a single line.
 ---@param text string
 ---@param label string
 ---@return string[]
@@ -463,18 +483,25 @@ local function command_problems(text, label)
     local step
     for index, line in ipairs(lines) do
         step = line:match("^%s*%- name: (.-)%s*$") or step
-        local indent = line:match("^(%s*)run: |[-+]?%s*$")
+        local indent, command = line:match("^(%s*)run: (.*)$")
         if indent then
             local commands, continued = 0, false
-            for _, body in ipairs({ unpack(lines, index + 1) }) do
-                local own = body:match("^(%s*)")
-                if body:match("%S") and #own <= #indent then
-                    break
+            if command:match("^|[-+]?%s*$") then
+                for _, body in ipairs({ unpack(lines, index + 1) }) do
+                    local own = body:match("^(%s*)")
+                    if body:match("%S") and #own <= #indent then
+                        break
+                    end
+                    if body:match("%S") then
+                        commands = commands + (continued and 0 or 1)
+                        if has_command_separator(body) then
+                            commands = commands + 1
+                        end
+                        continued = body:match("\\%s*$") ~= nil
+                    end
                 end
-                if body:match("%S") then
-                    commands = commands + (continued and 0 or 1)
-                    continued = body:match("\\%s*$") ~= nil
-                end
+            elseif has_command_separator(command) then
+                commands = 2
             end
             if commands > 1 then
                 found[#found + 1] = ("%s: step %q runs more than one command"):format(
@@ -546,6 +573,19 @@ function M.test_a_run_block_counts_a_continued_line_as_one_command()
     test.assertEquals(command_problems(block, "x"), {})
     local two = block .. "          c\n"
     test.assertEquals(command_problems(two, "x"), { 'x: step "one" runs more than one command' })
+end
+
+function M.test_inline_command_separators_do_not_count_inside_an_argument()
+    local step = [[      - name: one
+        run: print "a | b" 'c && d' "e; f"]] .. "\n"
+    test.assertEquals(command_problems(step, "x"), {})
+    for _, separator in ipairs({ "|", "&&", ";" }) do
+        local two = step:gsub("\n$", " " .. separator .. " print g\n")
+        test.assertEquals(
+            command_problems(two, "x"),
+            { 'x: step "one" runs more than one command' }
+        )
+    end
 end
 
 function M.test_no_other_workflow_opens_a_session()

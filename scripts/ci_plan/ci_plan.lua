@@ -7,6 +7,7 @@
 --   luajit scripts/ci_plan/ci_plan.lua verify
 --   luajit scripts/ci_plan/ci_plan.lua identity --lua PATH [--tmux PATH] [--client PATH]
 --       [--nvim PATH]
+--   luajit scripts/ci_plan/ci_plan.lua log FILE -- COMMAND [ARG ...]
 --
 -- `plan` prints the plan as JSON and appends the workflow outputs and the job summary to the
 -- given files. `verify` reads the NEEDS environment variable and exits 1 unless the plan and

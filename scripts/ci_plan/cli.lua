@@ -29,6 +29,9 @@ local function parser()
     tools:option("--tmux", "the tmux the tests ran against"):default("")
     tools:option("--client", "a newer tmux that starts beside it"):default("")
     tools:option("--nvim", "the Neovim host"):default("")
+    local log = cli:command("log", "Copy a command's merged output to the console and a file.")
+    log:argument("file", "diagnostic file to write")
+    log:argument("argv", "command and arguments after --"):args("+")
     return cli
 end
 
@@ -52,6 +55,10 @@ function M.main(argv, context)
     if not parsed then
         stderr:write(cli:get_usage(), "\nci_plan.lua: error: ", arguments, "\n")
         return 2
+    end
+
+    if arguments.command == "log" then
+        return require("ci_plan.log").run(arguments.file, arguments.argv, stdout, stderr)
     end
 
     if arguments.command == "identity" then
