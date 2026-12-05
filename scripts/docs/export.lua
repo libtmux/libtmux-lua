@@ -336,6 +336,23 @@ local function annotate(source_lua)
     end
 end
 
+--- Collect example source and the manifest that assigns complete programs to API symbols.
+---@param source string
+---@param symbols table<string, boolean>
+---@return table[] examples
+---@return table? manifest
+function M.example_bundle(source, symbols)
+    local entries = { { "examples", ".lua" } }
+    local manifest
+    if fs.is_directory(source .. "/examples/api") then
+        manifest = api_examples.load_examples(source, symbols, { allow_launcher = true })
+        if manifest.setup.launcher then
+            entries[#entries + 1] = { manifest.setup.launcher, "" }
+        end
+    end
+    return M.content_files(source, entries), manifest
+end
+
 ---@param source string The checkout to export.
 ---@param luals string The language server executable.
 ---@return table payload
@@ -381,13 +398,9 @@ function M.build_payload(source, luals)
         package = M.rock_metadata(source),
         declarations = declarations,
         guides = M.content_files(source, { { "README.md", "" }, { "docs", ".md" } }),
-        examples = M.content_files(source, { { "examples", ".lua" } }),
     }
-    -- Historical sources predate complete examples; an opted-in directory must validate.
-    if fs.is_directory(source .. "/examples/api") then
-        payload.api_examples =
-            api_examples.load_examples(source, api_examples.public_symbols(declarations))
-    end
+    payload.examples, payload.api_examples =
+        M.example_bundle(source, api_examples.public_symbols(declarations))
     M.validate(payload)
     return payload
 end

@@ -26,6 +26,10 @@ Install LuaLS, then export into the default directory:
 $ luajit scripts/docs/docs.lua export
 ```
 
+Use `--source /path/to/checkout` to export another revision. For releases
+whose examples start tmux with `examples/api/run.sh`, the export includes
+that script alongside the Lua programs.
+
 Check the READMEs:
 
 ```console

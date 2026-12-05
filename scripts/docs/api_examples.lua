@@ -56,17 +56,35 @@ local function non_blank(text)
     return type(text) == "string" and text:find("%S") ~= nil
 end
 
+local function check_source_file(path)
+    require_that(fs.is_file(path) and not fs.is_symlink(path), "example file is missing or linked")
+    local content = files.read(path)
+    require_that(
+        content:find("%S") and content:sub(-1) == "\n" and not content:find("\r", 1, true),
+        "example files must contain complete UTF-8 text with LF endings"
+    )
+end
+
 --- Reads the manifest of the complete examples under `root` and checks it against the files.
 --- `symbols`, when given, is the set a target must belong to.
 ---@param root string
 ---@param symbols? table<string, boolean>
+---@param options? { allow_launcher: boolean } Older releases used a shared tmux launcher.
 ---@return table manifest
-function M.load_examples(root, symbols)
+function M.load_examples(root, symbols, options)
     local manifest = json.read(root .. "/examples/api/manifest.json")
     check_keys(manifest, { "schema", "setup", "examples" })
     require_that(manifest.schema == 1, "unsupported schema")
     local setup = manifest.setup
-    check_keys(setup, { "lua", "luv" })
+    check_keys(
+        setup,
+        { "lua", "luv" },
+        options and options.allow_launcher and { "launcher" } or nil
+    )
+    if setup.launcher ~= nil then
+        require_that(setup.launcher == "examples/api/run.sh", "unexpected launcher path")
+        check_source_file(root .. "/" .. setup.launcher)
+    end
     require_that(
         type(setup.lua) == "string" and setup.lua:match("^5%.[1-5]%.%d+$"),
         "Lua version must be pinned"
@@ -87,16 +105,7 @@ function M.load_examples(root, symbols)
             example.file == "examples/api/" .. name .. ".lua",
             "unexpected example file path"
         )
-        local path = root .. "/" .. example.file
-        require_that(
-            fs.is_file(path) and not fs.is_symlink(path),
-            "example file is missing or linked"
-        )
-        local content = files.read(path)
-        require_that(
-            content:find("%S") and content:sub(-1) == "\n" and not content:find("\r", 1, true),
-            "example files must contain complete UTF-8 text with LF endings"
-        )
+        check_source_file(root .. "/" .. example.file)
         listed[example.file] = true
         require_that(non_blank(example.description), "missing task description")
         require_that(

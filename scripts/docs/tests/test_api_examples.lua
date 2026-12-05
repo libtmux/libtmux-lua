@@ -1,5 +1,6 @@
 local test = require("luaunit")
 local api = require("docs.api_examples")
+local export = require("docs.export")
 local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
@@ -99,6 +100,41 @@ function M.test_complete_programs_cover_their_existing_targets()
         end
     end
     test.assertEquals(seen, TARGETS)
+end
+
+local function set_launcher(path)
+    manifest.setup = { lua = manifest.setup.lua, luv = manifest.setup.luv, launcher = path }
+    save()
+end
+
+function M.test_an_export_includes_only_the_launcher_its_examples_require()
+    local name = "examples/api/run.sh"
+    local content = "#!/bin/sh\nexit 23\n"
+    files.write(root .. "/" .. name, content)
+    local function exported_launcher()
+        local rows, loaded = export.example_bundle(root, TARGETS)
+        test.assertEquals(assert(loaded).setup, manifest.setup)
+        for _, row in ipairs(rows) do
+            if row.path == name then
+                return row.content
+            end
+        end
+    end
+
+    test.assertNil(exported_launcher())
+    set_launcher(name)
+    test.assertEquals(exported_launcher(), content)
+    rejects("unexpected or missing manifest fields")
+end
+
+function M.test_a_release_launcher_must_be_the_listed_regular_file()
+    set_launcher("../run.sh")
+    test.assertErrorMsgContains("launcher path", export.example_bundle, root, TARGETS)
+    set_launcher("examples/api/run.sh")
+    test.assertErrorMsgContains("missing or linked", export.example_bundle, root, TARGETS)
+    local path = root .. "/" .. manifest.setup.launcher
+    assert(require("support.uv").fs_symlink("connect.lua", path))
+    test.assertErrorMsgContains("missing or linked", export.example_bundle, root, TARGETS)
 end
 
 function M.test_receiver_and_collection_identities_match_native_annotations()
