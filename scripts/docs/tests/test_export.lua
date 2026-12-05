@@ -1,6 +1,7 @@
 local test = require("luaunit")
 local export = require("docs.export")
 local files = require("support.files")
+local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
 local M = {}
@@ -163,6 +164,29 @@ function M.test_the_rock_metadata_and_bundles_come_from_the_checkout()
     for index = 2, #guides do
         test.assertTrue(guides[index - 1].path < guides[index].path)
     end
+end
+
+function M.test_the_export_uses_the_rock_named_in_the_selected_release()
+    local root = fs.mkdtemp("libtmux-docs-version-")
+    fs.mkdir_p(root .. "/rockspecs")
+    files.write(root .. "/release.json", '{"package":"libtmux","version":"0.2.0beta1-2"}\n')
+    for _, version in ipairs({ "0.1.0-1", "0.2.0beta1-2", "0.3.0-1" }) do
+        local path = root .. "/rockspecs/libtmux-" .. version .. ".rockspec"
+        local tag = "v" .. assert(version:match("^(.+)%-"))
+        files.write(path, ('version = "%s"\nsource = {\n    tag = "%s",\n}\n'):format(version, tag))
+    end
+    local ok, metadata = pcall(export.rock_metadata, root)
+    local spec = root .. "/rockspecs/libtmux-0.2.0beta1-2.rockspec"
+    files.write(spec, (files.read(spec):gsub("v0%.2%.0beta1", "v0.1.0")))
+    local accepted, failure = pcall(export.rock_metadata, root)
+    fs.remove_tree(root)
+    test.assertTrue(ok, tostring(metadata))
+    test.assertEquals(
+        metadata,
+        { name = "libtmux", version = "0.2.0beta1-2", source_tag = "v0.2.0beta1" }
+    )
+    test.assertFalse(accepted, "accepted a rockspec for a different source release")
+    test.assertStrContains(tostring(failure), "v0.2.0beta1")
 end
 
 function M.test_server_overview_names_exactly_the_class_members()
