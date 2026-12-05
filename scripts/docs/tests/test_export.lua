@@ -4,6 +4,7 @@ local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
+local shell = require("support.shell")
 local M = {}
 
 local CURRENT_TYPES = {
@@ -174,6 +175,53 @@ function M.test_native_export_keeps_the_named_layout_alias()
     test.fail("the native export is missing libtmux.LayoutOptions.named")
 end
 
+function M.test_export_uses_the_original_lines_and_bytes_for_annotated_modules()
+    local luals = repo.root .. "/.cache/tools/luals-3.19.1/bin/lua-language-server"
+    if not fs.is_file(luals) then
+        test.skip("pinned LuaLS is unavailable")
+    end
+    local payload = export.build_payload(repo.root, luals)
+    local methods = {
+        ["libtmux.query"] = "compile",
+        ["libtmux.runtime.luv"] = "run",
+        ["libtmux.runtime.nvim"] = "start",
+    }
+    for _, declaration in ipairs(payload.declarations) do
+        local method = methods[declaration.name]
+        if method then
+            for _, field in ipairs(declaration.fields) do
+                if field.name == method then
+                    local lines = {}
+                    for line in (read(field.file) .. "\n"):gmatch("(.-)\n") do
+                        lines[#lines + 1] = line
+                    end
+                    test.assertStrContains(lines[field.start[1]], "function M." .. method .. "(")
+                    test.assertEquals(field.extends.start[1], field.start[1])
+                    test.assertEquals(lines[field.extends.finish[1]], "end")
+                    local class = declaration.defines[1]
+                    test.assertEquals(lines[class.start[1]], "local M = {}")
+                    test.assertEquals(class.start, class.finish)
+                    methods[declaration.name] = nil
+                end
+            end
+        end
+    end
+    test.assertEquals(methods, {})
+    local digests = {}
+    local previous = ""
+    for _, row in ipairs(payload.source.files) do
+        test.assertTrue(previous < row.path)
+        digests[row.path] = row.sha256
+        previous = row.path
+    end
+    for _, row in ipairs(export.ANNOTATED) do
+        local path = "lua/" .. row[1]
+        test.assertEquals(digests[path], shell.sha256(repo.root .. "/" .. path))
+    end
+    local helper = "lua/libtmux/_internal/error.lua"
+    test.assertEquals(digests[helper], shell.sha256(repo.root .. "/" .. helper))
+end
+
 function M.test_the_export_is_deterministic_json()
     local value = json.decode('{"b":[2,{"z":1,"a":2}],"a":"x"}')
     test.assertEquals(json.encode(value, nil, true), '{"a":"x","b":[2,{"a":2,"z":1}]}')
@@ -193,7 +241,7 @@ function M.test_declarations_drop_private_fields_and_sort_by_name_and_position()
             {"name":"a","start":[1,0],"DOC":"x"}]},
         {"name":"other.C"},
         {"name":"libtmux.A","defines":[{"name":"d","file":"lua/x.lua"}]}]]==])
-    local declarations = export.public_declarations(raw)
+    local declarations = export.public_declarations(raw, { ["lua/x.lua"] = false })
     test.assertEquals({ declarations[1].name, declarations[2].name }, { "libtmux.A", "libtmux.B" })
     test.assertEquals(#declarations[1].fields, 0)
     local fields = declarations[2].fields
@@ -201,6 +249,12 @@ function M.test_declarations_drop_private_fields_and_sort_by_name_and_position()
     test.assertEquals(fields[1].start, { 2, 0 })
     test.assertNil(fields[1].DOC)
     test.assertEquals(declarations[1].defines[1].file, "lua/x.lua")
+    test.assertErrorMsgContains(
+        "invalid declaration source: lua/x.lua",
+        export.public_declarations,
+        raw,
+        {}
+    )
 end
 
 function M.test_root_module_keeps_public_fields()

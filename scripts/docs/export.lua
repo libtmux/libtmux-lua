@@ -49,8 +49,8 @@ local function is_integer(value)
     return type(value) == "number" and value % 1 == 0
 end
 
---- A copy of a LuaLS node without its DOC keys, files under lua/, and 1-based start and finish.
-function M.normalize(value, key)
+--- Copy a LuaLS node without DOC keys and map its ranges to the original source.
+local function normalize(value, annotations, inserted_line, key)
     if type(value) ~= "table" then
         return value
     end
@@ -61,23 +61,42 @@ function M.normalize(value, key)
             and is_integer(value[1])
             and is_integer(value[2])
         then
-            return { value[1] + 1, value[2] }
+            local line = value[1] + 1
+            if inserted_line then
+                if line == inserted_line then
+                    -- The class annotation occupies a point at the original table declaration.
+                    return { line, 0 }
+                elseif line > inserted_line then
+                    line = line - 1
+                end
+            end
+            return { line, value[2] }
         end
         local list = {}
         for index, item in ipairs(value) do
-            list[index] = M.normalize(item)
+            list[index] = normalize(item, annotations, inserted_line)
         end
         return list
+    end
+    local path
+    if type(value.file) == "string" then
+        path = "lua/" .. value.file:gsub("^lua/", "")
+        if annotations then
+            inserted_line = annotations[path]
+            if inserted_line == nil then
+                fail("invalid declaration source: " .. path)
+            end
+        end
     end
     local keys, result = {}, {}
     for _, child_key in ipairs(json.keys(value)) do
         if child_key ~= "DOC" then
-            result[child_key] = M.normalize(value[child_key], child_key)
+            result[child_key] = normalize(value[child_key], annotations, inserted_line, child_key)
             keys[#keys + 1] = child_key
         end
     end
-    if type(result.file) == "string" then
-        result.file = "lua/" .. result.file:gsub("^lua/", "")
+    if path then
+        result.file = path
     end
     return json.object(keys, result)
 end
@@ -122,13 +141,14 @@ local function declaration_key(item)
 end
 
 ---@param raw table[] The LuaLS documentation entries.
+---@param annotations? table<string, integer|false> Insertion line or false by Lua input path.
 ---@return table[]
-function M.public_declarations(raw)
+function M.public_declarations(raw, annotations)
     local declarations = {}
     for _, entry in ipairs(raw) do
         local name = entry.name or ""
         if name == "libtmux" or name:sub(1, 8) == "libtmux." then
-            local item = M.normalize(entry)
+            local item = normalize(entry, annotations)
             local fields = {}
             for _, field in ipairs(item.fields or {}) do
                 if (field.name or ""):sub(1, 1) ~= "_" then
@@ -394,21 +414,20 @@ function M.validate(payload, source)
     end
 end
 
-local function annotate(source_lua)
+local function annotate(source_lua, annotations)
     for _, row in ipairs(M.ANNOTATED) do
         local path, module = source_lua .. "/" .. row[1], row[2]
         local text = files.read(path)
         local marker = "---@class " .. module
         if not text:find(marker, 1, true) then
-            local replaced, count = text:gsub("^local M = {}\n", marker .. "\nlocal M = {}\n", 1)
-            if count ~= 1 then
-                replaced, count =
-                    text:gsub("\nlocal M = {}\n", "\n" .. marker .. "\nlocal M = {}\n", 1)
-            end
-            if count ~= 1 then
+            local padded = "\n" .. text
+            local offset, _, cr = padded:find("\nlocal M = {}(\r?)\n")
+            if not offset then
                 fail("could not annotate public module " .. module)
             end
-            files.write(path, replaced)
+            local _, line = padded:sub(1, offset):gsub("\n", "")
+            annotations["lua/" .. row[1]] = line
+            files.write(path, text:sub(1, offset - 1) .. marker .. cr .. "\n" .. text:sub(offset))
         end
     end
 end
@@ -435,9 +454,19 @@ end
 ---@return table payload
 function M.build_payload(source, luals)
     local temporary = fs.mkdtemp("libtmux-lua-docs-")
-    local ok, result = pcall(function()
-        fs.copy_tree(source .. "/lua", temporary .. "/source/lua")
-        annotate(temporary .. "/source/lua")
+    local ok, declarations, sources = pcall(function()
+        local staged_lua = temporary .. "/source/lua"
+        fs.copy_tree(source .. "/lua", staged_lua)
+        local lua_files, annotations = {}, {}
+        for _, relative in ipairs(fs.walk(staged_lua)) do
+            if relative:match("%.lua$") then
+                local path = "lua/" .. relative
+                lua_files[#lua_files + 1] =
+                    { path = path, sha256 = shell.sha256(staged_lua .. "/" .. relative) }
+                annotations[path] = false
+            end
+        end
+        annotate(staged_lua, annotations)
         fs.mkdir_p(temporary .. "/output")
         fs.mkdir_p(temporary .. "/log")
         -- Keep named types in the exported signatures.
@@ -450,7 +479,7 @@ function M.build_payload(source, luals)
         json.write(config_path, config)
         local code, output = shell.run({
             luals,
-            "--doc=" .. temporary .. "/source/lua",
+            "--doc=" .. staged_lua,
             "--doc_out_path=" .. temporary .. "/output",
             "--configpath=" .. config_path,
             "--logpath=" .. temporary .. "/log",
@@ -458,13 +487,13 @@ function M.build_payload(source, luals)
         if code ~= 0 then
             fail("LuaLS export failed: " .. output)
         end
-        return json.read(temporary .. "/output/doc.json")
+        local model = M.public_declarations(json.read(temporary .. "/output/doc.json"), annotations)
+        return model, lua_files
     end)
     fs.remove_tree(temporary)
     if not ok then
-        error(result, 0)
+        error(declarations, 0)
     end
-    local declarations = M.public_declarations(result)
     local revision = shell
         .check({ "git", "rev-parse", "HEAD" }, { cwd = source })
         :match("^(%x+)%s*$")
@@ -478,7 +507,7 @@ function M.build_payload(source, luals)
     local payload = {
         schema = 1,
         port = "lua",
-        source = { repository = "libtmux/libtmux-lua", revision = revision },
+        source = { repository = "libtmux/libtmux-lua", revision = revision, files = sources },
         exporter = { name = "scripts/docs/docs.lua", version = 1, luals = version },
         package = M.rock_metadata(source),
         declarations = declarations,
