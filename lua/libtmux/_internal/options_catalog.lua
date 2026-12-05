@@ -5412,11 +5412,11 @@ end
 
 local function release(version)
     if type(version) ~= "string" or releases[version] == nil then
-        return nil,
-            errors.new(
-                "unsupported_version",
-                "option catalog needs an explicitly cataloged tmux release"
-            )
+        local message = "settings require an exact cataloged tmux release"
+        if type(version) == "string" then
+            message = ("settings are unknown for tmux %q. Use a listed release."):format(version)
+        end
+        return nil, errors.new("unsupported_version", message)
     end
     return releases[version]
 end

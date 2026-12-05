@@ -36,14 +36,15 @@ function M.test_an_oversized_or_unframed_message_is_refused()
     test.assertErrorMsgContains("without a Content-Length", protocol.take, "X-Other: 1\r\n\r\n{}")
 end
 
-function M.test_every_check_sits_after_the_line_it_completes()
+function M.test_every_check_sits_at_a_member_or_argument_position()
     local lines, checks = script.build()
     test.assertTrue(#checks > 50)
     for _, check in ipairs(checks) do
         local line = lines[check.line + 1]
         test.assertNotNil(line)
-        test.assertEquals(check.character, #line)
-        test.assertNotNil(line:match("[:%.]$"), line)
+        local prefix = line:sub(1, check.character)
+        test.assertTrue(check.character <= #line)
+        test.assertNotNil(prefix:match("[:%.]$") or prefix:match('"[%w-]+$'), line)
         test.assertTrue(#check.required > 0)
         local wanted = {}
         for _, name in ipairs(check.required) do

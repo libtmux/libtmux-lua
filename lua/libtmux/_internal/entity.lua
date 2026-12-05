@@ -393,28 +393,32 @@ end
 --- Options and hooks, shared by sessions, windows and panes.
 --- Scopes are limited to the handle's own kind; global scopes belong to the Server.
 ---@class libtmux.Configurable<T>: libtmux.Entity<T>
----@field get_option fun(self:libtmux.Configurable<T>,name:string,
+---@field get_option fun(self:libtmux.Configurable<T>,name:libtmux.OptionName|string,
 --- options?:libtmux.SettingGetOptions):
 --- libtmux.Request<libtmux.OptionRecord> Reads one option.
 ---@field list_options fun(self:libtmux.Configurable<T>,options?:libtmux.SettingListOptions):
 --- libtmux.Request<libtmux.OptionRecord[]> Lists the options set at this scope.
----@field set_option fun(self:libtmux.Configurable<T>,name:string,value:libtmux.OptionInput,
+---@field set_option fun(self:libtmux.Configurable<T>,name:libtmux.OptionName|string,
+--- value:libtmux.OptionInput,
 --- options?:libtmux.SettingSetOptions):
 --- libtmux.Request<boolean> Sets one option.
----@field unset_option fun(self:libtmux.Configurable<T>,name:string,
+---@field unset_option fun(self:libtmux.Configurable<T>,name:libtmux.OptionName|string,
 --- options?:libtmux.SettingUnsetOptions):
 --- libtmux.Request<boolean> Unsets one option.
----@field get_hook fun(self:libtmux.Configurable<T>,name:string,options?:libtmux.SettingGetOptions):
+---@field get_hook fun(self:libtmux.Configurable<T>,name:libtmux.HookName|string,
+--- options?:libtmux.SettingGetOptions):
 --- libtmux.Request<libtmux.HookRecord> Reads one hook.
 ---@field list_hooks fun(self:libtmux.Configurable<T>,options?:libtmux.SettingListOptions):
 --- libtmux.Request<libtmux.HookRecord[]> Lists the hooks set at this scope.
----@field set_hook fun(self:libtmux.Configurable<T>,name:string,value:libtmux.HookProgram,
+---@field set_hook fun(self:libtmux.Configurable<T>,name:libtmux.HookName|string,
+--- value:libtmux.HookProgram,
 --- options?:libtmux.SettingSetOptions):
 --- libtmux.Request<boolean> Sets one hook.
----@field unset_hook fun(self:libtmux.Configurable<T>,name:string,
+---@field unset_hook fun(self:libtmux.Configurable<T>,name:libtmux.HookName|string,
 --- options?:libtmux.SettingUnsetOptions):
 --- libtmux.Request<boolean> Unsets one hook.
----@field run_hook fun(self:libtmux.Configurable<T>,name:string,options?:libtmux.RunHookOptions):
+---@field run_hook fun(self:libtmux.Configurable<T>,name:libtmux.HookName|string,
+--- options?:libtmux.RunHookOptions):
 --- libtmux.Request<boolean> Runs one hook now.
 
 --- A tmux session.

@@ -1477,23 +1477,28 @@ end
 ---
 --- `Server:command`, `Server:group` and `Server:batch`
 ---@class libtmux.Server
----@field get_option fun(self:libtmux.Server,name:string,options?:libtmux.SettingGetOptions):
+---@field get_option fun(self:libtmux.Server,name:libtmux.OptionName|string,
+--- options?:libtmux.SettingGetOptions):
 --- libtmux.Request<libtmux.OptionRecord>
 ---@field list_options fun(self:libtmux.Server,options?:libtmux.SettingListOptions):
 --- libtmux.Request<libtmux.OptionRecord[]>
----@field set_option fun(self:libtmux.Server,name:string,value:libtmux.OptionInput,
+---@field set_option fun(self:libtmux.Server,name:libtmux.OptionName|string,
+--- value:libtmux.OptionInput,
 --- options?:libtmux.SettingSetOptions):
 --- libtmux.Request<boolean>
----@field unset_option fun(self:libtmux.Server,name:string,options?:libtmux.SettingUnsetOptions):
+---@field unset_option fun(self:libtmux.Server,name:libtmux.OptionName|string,
+--- options?:libtmux.SettingUnsetOptions):
 --- libtmux.Request<boolean>
----@field get_hook fun(self:libtmux.Server,name:string,options?:libtmux.SettingGetOptions):
+---@field get_hook fun(self:libtmux.Server,name:libtmux.HookName|string,
+--- options?:libtmux.SettingGetOptions):
 --- libtmux.Request<libtmux.HookRecord>
 ---@field list_hooks fun(self:libtmux.Server,options?:libtmux.SettingListOptions):
 --- libtmux.Request<libtmux.HookRecord[]>
----@field set_hook fun(self:libtmux.Server,name:string,value:libtmux.HookProgram,
+---@field set_hook fun(self:libtmux.Server,name:libtmux.HookName|string,value:libtmux.HookProgram,
 --- options?:libtmux.SettingSetOptions):
 --- libtmux.Request<boolean>
----@field unset_hook fun(self:libtmux.Server,name:string,options?:libtmux.SettingUnsetOptions):
+---@field unset_hook fun(self:libtmux.Server,name:libtmux.HookName|string,
+--- options?:libtmux.SettingUnsetOptions):
 --- libtmux.Request<boolean>
 ---@field get_environment fun(self:libtmux.Server,name:string,
 --- options?:libtmux.EnvironmentGetOptions):

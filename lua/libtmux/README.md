@@ -86,8 +86,9 @@ $ lua examples/native_query.lua
 
 ## Modules
 
-`require("libtmux")` returns only the rock's `_VERSION`; the entry points are
-these modules.
+`require("libtmux")._VERSION` gives the rock's version. In an SCM build,
+use `option_names`, `hook_names` and `setting_descriptor` to look up a tmux
+release's settings before connecting. See the [settings guide](../../docs/settings.md).
 
 The live examples use the checkout's `Runtime:start_server`. Standalone
 Lua loads the SCM rock. Neovim loads the checkout from its runtime path.

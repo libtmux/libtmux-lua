@@ -22,18 +22,19 @@ function Document:add(...)
     end
 end
 
---- Adds a line that ends at the cursor, and the completions expected after it.
+--- Adds a line and checks the completions at the end of its prefix.
 ---@param line string
 ---@param required string[]
 ---@param forbidden? string[]
-function Document:complete(line, required, forbidden)
+---@param suffix? string
+function Document:complete(line, required, forbidden, suffix)
     self.checks[#self.checks + 1] = {
         line = #self.lines,
         character = #line,
         required = required,
         forbidden = forbidden or {},
     }
-    self.lines[#self.lines + 1] = line
+    self.lines[#self.lines + 1] = line .. (suffix or "")
 end
 
 --- The lines and checks that come before the adapter programs: the query builder and the field
@@ -162,12 +163,27 @@ end
 --- The option, hook and environment records of the created session.
 ---@param doc check_editor.Document
 local function records(doc)
-    doc:add('  local option_record = assert(created_session:get_option("mouse"):await())')
+    local option = { '"allow-passthrough"' }
+    local hook = { '"session-renamed"' }
+    for _, handle in ipairs({ "created_session", "server" }) do
+        local call = "  local _ = " .. handle
+        doc:complete(call .. ':get_option("allow-p', option, hook, '")')
+        doc:complete(call .. ':set_option("allow-p', option, hook, '", false)')
+        doc:complete(call .. ':get_hook("session-re', hook, option, '")')
+        doc:complete(call .. ':set_hook("session-re', hook, option, '", {})')
+    end
+    doc:add(
+        '  local _ = created_session:set_option("@literal", "value")',
+        '  local option_record = assert(created_session:get_option("@literal"):await())'
+    )
     doc:complete(
         "  option_record.",
         { "name", "present", "inherited", "value", "entries", "target" }
     )
-    doc:add('  local hook_record = assert(created_session:get_hook("session-renamed"):await())')
+    doc:add(
+        '  local _ = created_session:set_hook("@custom_hook", { source = "display-message ok" })',
+        '  local hook_record = assert(created_session:get_hook("@custom_hook"):await())'
+    )
     doc:complete("  hook_record.", { "present", "inherited", "source", "entries" })
     doc:add('  local environment_record = assert(created_session:get_environment("APP"):await())')
     doc:complete(
@@ -271,6 +287,10 @@ end
 ---@return check_editor.Check[] checks
 function M.build()
     local doc = query_document()
+    doc:add('local tmux = require("libtmux")')
+    local lookup = 'tmux.setting_descriptor("3.8", "'
+    doc:complete(lookup .. "allow-p", { '"allow-passthrough"' }, nil, '")')
+    doc:complete(lookup .. "session-re", { '"session-renamed"' }, nil, '")')
     for _, host in ipairs({ { "luv", "run" }, { "nvim", "start" } }) do
         connect(doc, host[1], host[2])
         created_objects(doc)

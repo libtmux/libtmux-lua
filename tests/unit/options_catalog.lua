@@ -174,4 +174,53 @@ function tests.test_returned_metadata_and_names_cannot_corrupt_later_validation(
     test.assertEquals(assert(options.names("3.7c", "hook"))[1], "after-bind-key")
 end
 
+function tests.test_public_catalog_lists_options_and_hooks_for_the_selected_release()
+    local tmux = require("libtmux")
+    for _, release in ipairs({
+        { version = "3.3a", options = 116, hooks = 65, passthrough = "flag" },
+        { version = "3.8", options = 183, hooks = 89, passthrough = "choice" },
+    }) do
+        local options = assert(tmux.option_names(release.version))
+        local hooks = assert(tmux.hook_names(release.version))
+        test.assertEquals(#options, release.options)
+        test.assertEquals(#hooks, release.hooks)
+        test.assertEquals(options[1], "activity-action")
+        test.assertEquals(hooks[1], "after-bind-key")
+        local descriptor = assert(tmux.setting_descriptor(release.version, "allow-passthrough"))
+        test.assertEquals(descriptor.native_type, release.passthrough)
+        test.assertEquals(descriptor.scopes, { "window", "pane" })
+        test.assertTrue(assert(tmux.setting_descriptor(release.version, "session-renamed")).hook)
+    end
+end
+
+function tests.test_public_catalog_copies_metadata_and_refuses_unknown_versions_or_names()
+    local tmux = require("libtmux")
+    local names = assert(tmux.option_names("3.8"))
+    names[1] = names[2]
+    test.assertEquals(assert(tmux.option_names("3.8"))[1], "activity-action")
+
+    local descriptor = assert(tmux.setting_descriptor("3.8", "allow-passthrough"))
+    local choices = assert(descriptor.choices)
+    choices[1] = "changed"
+    descriptor.scopes[1] = "server"
+    local fresh = assert(tmux.setting_descriptor("3.8", "allow-passthrough"))
+    test.assertEquals(fresh.choices, { "off", "on", "all" })
+    test.assertEquals(fresh.scopes, { "window", "pane" })
+
+    local release = "3.8a"
+    local function unknown(value, err)
+        test.assertNil(value)
+        local failure = assert(err)
+        test.assertEquals(failure.code, "unsupported_version")
+        test.assertStrContains(failure.message, "settings are unknown")
+        test.assertStrContains(failure.message, release)
+    end
+    unknown(tmux.option_names(release))
+    unknown(tmux.hook_names(release))
+    unknown(tmux.setting_descriptor(release, "allow-passthrough"))
+    local bad_name, lookup_error = tmux.setting_descriptor("3.3a", "pane-scrollbars")
+    test.assertNil(bad_name)
+    test.assertEquals(assert(lookup_error).code, "unknown_option")
+end
+
 return tests
