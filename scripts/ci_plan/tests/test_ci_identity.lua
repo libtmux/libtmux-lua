@@ -102,6 +102,23 @@ function M.test_a_command_that_cannot_start_or_runs_too_long_fails_the_report()
     test.assertStrContains(failure, "slow ran past")
 end
 
+function M.test_a_timeout_keeps_captured_bytes_and_reports_a_cleanup_failure()
+    local out = buffer()
+    local ok, failure = identity.report({ { "slow" } }, out, function()
+        return {
+            code = 0,
+            signal = 0,
+            stdout = "read before timeout\n",
+            stderr = "",
+            timed_out = true,
+            cleanup_error = "group identity unavailable",
+        }
+    end)
+    test.assertFalse(ok)
+    test.assertEquals(out.text(), "read before timeout\n")
+    test.assertStrContains(failure, "group identity unavailable")
+end
+
 function M.test_the_command_line_prints_the_report_and_reports_a_failure_in_the_exit_status()
     local out, err, seen = buffer(), buffer(), {}
     local status = cli.main(

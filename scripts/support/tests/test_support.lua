@@ -6,6 +6,7 @@ local proc = require("support.proc")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
 local uv = require("support.uv")
+local child = require("tests.support.child")
 local M = {}
 
 -- The same document in the indented and the compact layout.
@@ -134,6 +135,56 @@ function M.test_a_timeout_bounds_the_call_when_a_descendant_holds_the_output_ope
     local elapsed = (uv.hrtime() - started) / 1e9
     test.assertTrue(result.timed_out)
     test.assertTrue(elapsed < 1.5, ("the call took %.2f seconds"):format(elapsed))
+end
+
+function M.test_a_timeout_bounds_output_drain_after_the_child_exits()
+    local started = uv.hrtime()
+    local result = proc.run(
+        { "/bin/sh", "-c", "sleep 2 & printf 'ready %s\\n' $!" },
+        { timeout = 0.2 }
+    )
+    local elapsed = (uv.hrtime() - started) / 1e9
+    local pid = assert(tonumber(result.stdout:match("^ready (%d+)\n$")), result.stdout)
+    local remaining = child.wait_gone({ pid }, 0.2)
+    test.assertEquals(child.wait_gone(remaining, 2.1), {})
+    test.assertEquals(result.code, 0)
+    test.assertTrue(result.timed_out, ("the call took %.2f seconds"):format(elapsed))
+    test.assertTrue(elapsed < 1.5, ("the call took %.2f seconds"):format(elapsed))
+    if result.cleanup_error then
+        test.assertStrContains(result.cleanup_error, "requires process-group pidfd signals")
+        test.assertEquals(remaining, { pid })
+    else
+        test.assertEquals(remaining, {}, "the same-group holder survived the timeout")
+    end
+end
+
+function M.test_output_after_the_child_exits_is_kept_when_it_arrives_before_the_timeout()
+    local result = proc.run({ "/bin/sh", "-c", "printf ready; (sleep 0.05; printf later) &" }, {
+        timeout = 1,
+    })
+    test.assertFalse(result.timed_out)
+    test.assertEquals(result.code, 0)
+    test.assertEquals(result.stdout, "readylater")
+end
+
+function M.test_the_drain_deadline_does_not_wait_for_a_child_in_another_group()
+    if not fs.is_file("/usr/bin/setsid") then
+        test.skip("the escaped-descendant case needs setsid")
+    end
+    local started = uv.hrtime()
+    local result = proc.run({
+        "/bin/sh",
+        "-c",
+        [=[/usr/bin/setsid /bin/sh -c 'echo "$$"; exec /bin/sleep 2' &]=],
+    }, { timeout = 0.2 })
+    local elapsed = (uv.hrtime() - started) / 1e9
+    local pid = assert(tonumber(result.stdout:match("^(%d+)\n$")), result.stdout)
+    local alive = child.alive(pid)
+    test.assertEquals(child.wait_gone({ pid }, 2.1), {})
+    test.assertTrue(result.timed_out)
+    test.assertTrue(elapsed < 1.5, ("the call took %.2f seconds"):format(elapsed))
+    test.assertNil(result.cleanup_error)
+    test.assertTrue(alive, "the caller's descendant was killed")
 end
 
 -- The timeout ends the whole process group, so the descendant does not outlive the call.
