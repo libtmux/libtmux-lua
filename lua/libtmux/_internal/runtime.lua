@@ -1052,6 +1052,14 @@ function Runtime:stats()
     }
 end
 
+function Runtime:find_tmux()
+    local endpoints = require("libtmux._internal.endpoint")
+    local captured = endpoints.capture_executable(self)
+    return self:_operation(function(runtime)
+        return endpoints.find_executable(runtime, captured, "find_tmux")
+    end, { operation = "find_tmux", effect = "not_sent" })
+end
+
 function Runtime:connect(options)
     return require("libtmux._internal.server").connect(self, options)
 end
@@ -1100,14 +1108,16 @@ end
 ---@field dispatch_budget? integer
 
 ---@class libtmux.Runtime
+--- Finds the first executable tmux on the caller's PATH without starting a process.
+---@field find_tmux fun(self:libtmux.Runtime):libtmux.Request<string>
 ---@field connect fun(self:libtmux.Runtime,
---- options:libtmux.ConnectOptions):libtmux.Request<libtmux.Server>
+--- options?:libtmux.ConnectOptions):libtmux.Request<libtmux.Server>
 --- Starts a private tmux server and resolves to the `libtmux.OwnedServer` that owns it.
 ---@field start_server fun(self:libtmux.Runtime,
---- options:libtmux.StartServerOptions):libtmux.Request<libtmux.OwnedServer>
+--- options?:libtmux.StartServerOptions):libtmux.Request<libtmux.OwnedServer>
 --- Starts a private server, runs `body(server, owned)` and stops the server
 --- however the body ends. The request resolves to what the body returns.
----@field with_server fun<T>(self:libtmux.Runtime, options:libtmux.StartServerOptions,
+---@field with_server fun<T>(self:libtmux.Runtime, options:libtmux.StartServerOptions?,
 --- body:fun(server:libtmux.Server, owned:libtmux.OwnedServer):T?,
 --- libtmux.Error?):libtmux.Request<T>
 ---@field spawn fun<T>(self:libtmux.Runtime,

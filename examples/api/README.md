@@ -4,10 +4,9 @@ Each Lua file is a standalone program. It starts its own private tmux
 server with `Runtime:start_server`, uses it and stops it, even when the program
 fails. No existing session is needed.
 
-Needs Lua, LuaRocks, Git, tmux 3.3a or newer, a C compiler and CMake on Linux.
-The programs use `/usr/bin/tmux`; set `TMUX_BIN` to another absolute path to
-change that. From the repository root, install the library and its standalone
-runtime dependency into a local tree:
+Needs Lua, LuaRocks, Git, tmux 3.3a or newer on `PATH`, a C compiler and
+CMake on Linux. From the repository root, install the library and its
+standalone runtime dependency into a local tree:
 
 ```console
 $ luarocks --tree ./rocks install luv 1.52.1-0 && \

@@ -72,11 +72,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local created = must(owned.server
         :new_session({
             name = "demo",
@@ -103,8 +100,7 @@ Live calls return [Requests][ref-request]. [`:await()`][ref-request-await]
 yields inside the [runtime][ref-runtime] body and returns `value, err`; `must`
 raises the error.
 
-The programs use `/usr/bin/tmux`. Set `TMUX_BIN` to another absolute path to
-change that. Run one from a checkout:
+Put tmux on `PATH` and run one of the programs from a checkout:
 
 ```console
 $ git clone https://github.com/libtmux/libtmux-lua.git && cd libtmux-lua
@@ -139,12 +135,9 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
     -- The server is private: its own directory, socket and environment.
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local server = owned.server
     local before = must(server:snapshot():await())
 
@@ -185,11 +178,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local server = owned.server
     must(server:new_session({ name = "demo", argv = { "/bin/cat" } }):await())
     local snapshot = must(server:snapshot({ strict = true }):await())
@@ -385,11 +375,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local created = must(owned.server
         :new_session({
             name = "demo",
@@ -471,11 +458,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local session = { name = "demo", argv = { "/bin/sh" } }
     local created = must(owned.server:new_session(session):await())
     local pane = created.pane
@@ -583,11 +567,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local session = { name = "demo", argv = { "/bin/cat" } }
     local created = must(owned.server:new_session(session):await())
     local split_opts = { direction = "right", argv = { "/bin/cat" } }
@@ -654,11 +635,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     -- One tmux process runs all four commands, in order.
     local done = must(owned.server
         :group({
@@ -715,11 +693,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local created = must(owned.server
         :new_session({
             name = "demo",
@@ -769,8 +744,7 @@ did not create stay open:
 local adapter = require("libtmux.runtime.nvim")
 
 return adapter.start(function(runtime)
-    local binary = vim.fn.exepath("tmux")
-    local owned, err = runtime:start_server({ binary = binary }):await()
+    local owned, err = runtime:start_server():await()
     if not owned then
         return nil, err
     end

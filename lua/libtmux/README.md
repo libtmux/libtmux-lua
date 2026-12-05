@@ -110,11 +110,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local created = must(owned.server
         :new_session({
             name = "demo",
@@ -156,8 +153,7 @@ session and shows the pane count:
 local adapter = require("libtmux.runtime.nvim")
 
 return adapter.start(function(runtime)
-    local binary = vim.fn.exepath("tmux")
-    local owned, err = runtime:start_server({ binary = binary }):await()
+    local owned, err = runtime:start_server():await()
     if not owned then
         return nil, err
     end

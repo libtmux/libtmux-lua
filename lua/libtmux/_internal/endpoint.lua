@@ -33,7 +33,7 @@ local function absolute(value)
         and not value:find("\000", 1, true)
 end
 
-local function options_copy(options)
+local function options_copy(options, captured)
     if not plain(options) then
         return nil, failure("invalid_endpoint", "endpoint options must be a plain table")
     end
@@ -47,7 +47,7 @@ local function options_copy(options)
         end
         copied[key] = value
     end
-    if not copied.binary then
+    if copied.binary == nil and not captured then
         return nil, failure("invalid_endpoint", "endpoint needs an explicit executable path")
     end
     if copied.socket and copied.socket:sub(-1) == "/" then
@@ -111,8 +111,114 @@ local function native(uv, method, args, callback)
     end)
     if not called and (not ok or not result) then
         called = true
-        callback(ok and err or result)
+        callback(ok and err or result, nil, true)
     end
+    if not called then
+        return result
+    end
+end
+
+---@class libtmux._internal.ExecutableSearch
+---@field path string
+---@field cwd? string
+---@field cwd_error? string
+
+--- Record the caller's search context before another task can change it.
+---@return libtmux._internal.ExecutableSearch
+function M.capture_executable(runtime)
+    local uv = runtime._driver.uv
+    local cwd, cause
+    if uv and uv.cwd then
+        cwd, cause = uv.cwd()
+    end
+    return { path = os.getenv("PATH") or "/usr/bin:/bin", cwd = cwd, cwd_error = cause }
+end
+
+local function lookup_failure(code, message, operation, cause)
+    return errors.new(code, message, { operation = operation, effect = "not_sent", cause = cause })
+end
+
+local function inspect_executable(runtime, operation, path, method, ...)
+    local uv, args = runtime._driver.uv, { path, ... }
+    return runtime
+        :_request({
+            bytes = #path,
+            operation = operation,
+            effect = "not_sent",
+            start = function(settle, retire)
+                local pending = native(uv, method, args, function(err, value, failed_to_start)
+                    if failed_to_start then
+                        settle(
+                            nil,
+                            lookup_failure(
+                                "filesystem_error",
+                                "cannot inspect tmux executable",
+                                operation,
+                                err
+                            )
+                        )
+                    else
+                        settle(not err and value or false)
+                    end
+                    retire()
+                end)
+                if pending and uv.cancel then
+                    -- The native callback retires the request even if cancellation loses the race.
+                    return function()
+                        pcall(uv.cancel, pending)
+                    end
+                end
+            end,
+        })
+        :await()
+end
+
+local function child_path(directory, name)
+    return directory .. (directory:sub(-1) == "/" and "" or "/") .. name
+end
+
+--- Search one candidate at a time. stat follows links and access checks executability.
+---@param captured libtmux._internal.ExecutableSearch
+---@param operation string
+---@return string?, libtmux.Error?
+function M.find_executable(runtime, captured, operation)
+    local uv = runtime._driver.uv
+    if not (uv and uv.fs_stat and uv.fs_access) then
+        return nil,
+            lookup_failure("unsupported", "runtime cannot look up tmux executables", operation)
+    end
+    for entry in (captured.path .. ":"):gmatch("(.-):") do
+        local directory = entry
+        if entry:sub(1, 1) ~= "/" then
+            if not captured.cwd then
+                return nil,
+                    lookup_failure(
+                        "invalid_endpoint",
+                        "cannot resolve a relative PATH entry",
+                        operation,
+                        captured.cwd_error
+                    )
+            end
+            directory = entry == "" and captured.cwd or child_path(captured.cwd, entry)
+        end
+        local candidate = child_path(directory, "tmux")
+        local stat, err = inspect_executable(runtime, operation, candidate, "fs_stat")
+        if err then
+            return nil, err
+        end
+        if stat and stat.type == "file" then
+            local accepted
+            accepted, err = inspect_executable(runtime, operation, candidate, "fs_access", "X")
+            if err then
+                return nil, err
+            end
+            if accepted then
+                return candidate
+            end
+        end
+    end
+    return nil,
+        lookup_failure("invalid_endpoint", "cannot find an executable tmux on PATH", operation)
 end
 
 local cleanup
@@ -551,10 +657,16 @@ local function pin(state)
 end
 
 ---@param getenv? fun(name: string): string? Reads the process environment; tests replace it.
-function M.bind(runtime, options, getenv)
-    local copied, validation_error = options_copy(options)
+---@param context? {operation: string, executable?: libtmux._internal.ExecutableSearch}
+function M.bind(runtime, options, getenv, context)
+    local captured = context and context.executable
+    local operation_name = context and context.operation or "endpoint.bind"
+    local copied, validation_error = options_copy(options, captured)
     if copied then
         copied, validation_error = choose_socket(copied, getenv or os.getenv)
+    end
+    if context and validation_error then
+        validation_error.operation = operation_name
     end
     local state = {
         runtime = runtime,
@@ -569,8 +681,20 @@ function M.bind(runtime, options, getenv)
         if not copied then
             return nil, validation_error
         end
-        if not state.uv then
-            return nil, failure("unsupported", "endpoint requires asynchronous filesystem support")
+        local binary = copied.binary
+        if captured then
+            local err
+            binary, err = M.find_executable(rt, captured, operation_name)
+            if not binary then
+                return nil, err
+            end
+        elseif not state.uv then
+            return nil,
+                lookup_failure(
+                    "unsupported",
+                    "endpoint requires asynchronous filesystem support",
+                    operation_name
+                )
         end
         local lease, err = rt:_resource(function(done)
             invalidate(state, "endpoint resource closed", "endpoint_closed")
@@ -589,7 +713,7 @@ function M.bind(runtime, options, getenv)
             end
         end
         state.endpoint = {
-            binary = copied.binary,
+            binary = binary,
             socket = state.alias,
             name = copied.name,
             config = copied.config,
@@ -616,7 +740,7 @@ function M.bind(runtime, options, getenv)
         })
         bindings[bound], state.bound = state, true
         return bound
-    end, { operation = "endpoint.bind", effect = "not_sent" })
+    end, { operation = operation_name, effect = "not_sent" })
     request:_on_retire(function()
         if state.lease and not state.bound then
             state.lease:close()

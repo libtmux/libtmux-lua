@@ -11,7 +11,7 @@ session stores.
 ```lua
 local adapter = require("libtmux.runtime.luv")
 local result, err = adapter.run(function(runtime)
-    local owned = assert(runtime:start_server({ binary = "/usr/bin/tmux" }):await())
+    local owned = assert(runtime:start_server():await())
     local server = owned.server
     local created = assert(server:new_session({ name = "demo", argv = { "/bin/cat" } }):await())
     local session = created.session

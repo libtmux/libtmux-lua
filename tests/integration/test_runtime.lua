@@ -61,7 +61,7 @@ function M.test_neovim_example_starts_its_own_server_and_reports_the_pane_count(
     local bin = fs.mkdtemp("libtmux-lua-")
     local binary = fixture.tmux()
     local ok, failure = pcall(function()
-        -- The example finds tmux with exepath, so name the selected build "tmux" on PATH.
+        -- Put the selected build on the PATH the example inherits.
         assert(uv.fs_symlink(binary, bin .. "/tmux"))
         local env =
             nvim_environment({ TMPDIR = root, PATH = bin .. ":" .. (os.getenv("PATH") or "") })

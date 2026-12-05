@@ -1,8 +1,7 @@
 local adapter = require("libtmux.runtime.nvim")
 
 return adapter.start(function(runtime)
-    local binary = vim.fn.exepath("tmux")
-    local owned, err = runtime:start_server({ binary = binary }):await()
+    local owned, err = runtime:start_server():await()
     if not owned then
         return nil, err
     end

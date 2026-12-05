@@ -18,6 +18,19 @@ Choose an adapter:
   callbacks outside fast events. `on_done(value, err)` runs after owned cleanup;
   unrelated host handles stay open.
 
+## Choose the tmux executable
+
+`connect`, `start_server` and `with_server` use the first executable regular
+file named `tmux` on the caller's `PATH`. Each request captures `PATH` and the
+current directory at submission and reuses the selected absolute path. With
+`PATH` unset, the lookup checks `/usr/bin` and `/bin`. An empty entry checks the
+captured working directory.
+
+Pass an absolute `binary` to select a particular build. Use
+`runtime:find_tmux():await()` to get the path without launching tmux or
+contacting a server. A search with no executable returns `invalid_endpoint`
+before sending a command.
+
 ## Start a private server
 
 `runtime:start_server(options):await()` starts a tmux server this runtime owns
@@ -28,7 +41,7 @@ that already runs. The tested programs are
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `binary` | required | Absolute tmux executable |
+| `binary` | tmux on `PATH` | Absolute tmux executable override |
 | `config` | `/dev/null` | Absolute configuration file; the default loads none |
 | `root` | system temporary directory | Absolute directory that holds the private one |
 | `environment` | none | `NAME = value` entries for the daemon and its panes |
