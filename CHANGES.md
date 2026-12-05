@@ -44,6 +44,8 @@ Notable changes to `libtmux`.
   in pane rows. It no longer prevents reading a live sibling. (#133)
 - Settings: Reads of string-backed colour options such as `cursor-colour`
   return the native value without tmux's display quotes. (#138)
+- Settings: Option arrays can contain both numeric indexes and named slots.
+  A named slot no longer blocks reads of numeric entries. (#139)
 
 ## 0.1.1-1 (2026-11-01)
 
