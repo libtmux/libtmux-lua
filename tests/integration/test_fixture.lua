@@ -4,6 +4,8 @@ local child = require("tests.support.child")
 local fixture = require("tests.support.fixture")
 local fs = require("support.fs")
 local repo = require("support.repo")
+local sandbox = require("tests.support.sandbox")
+local sandbox_host = require("tests.support.sandbox_host")
 local uv = require("support.uv")
 local M = {}
 
@@ -32,7 +34,7 @@ function M.test_success_cleanup_preserves_another_owned_server()
         local ok, failure = pcall(fixture.with, function(o)
             owned = o
             test.assertNotEquals(o.socket, borrowed.socket)
-            test.assertStrMatches(o.path, "/tmp/libtmux%-lua%-.*")
+            test.assertEquals(o.path:match("^(.*)/[^/]+$"), os.getenv("TMUX_TMPDIR"))
             test.assertTrue(#o.socket < 100)
             test.assertNil(o.env.TMUX)
             test.assertNil(o.env.TMUX_PANE)
@@ -135,24 +137,38 @@ function M.test_reaped_client_pipes_close()
     test.assertFalse(client.out_open or client.err_open)
 end
 
-function M.test_sigterm_unwinds_fixture_in_worker()
-    local worker = child.spawn(
-        { fixture.luajit(), repo.root .. "/tests/support/programs/worker.lua" },
-        {}
+local function start_worker()
+    return child.spawn({ fixture.luajit(), repo.root .. "/tests/support/programs/worker.lua" }, {})
+end
+
+local function worker_fixture(worker)
+    test.assertTrue(
+        worker:expect(function(fresh)
+            return select(2, fresh:gsub("\n", "")) >= 4
+        end, fixture.DEADLINE),
+        worker:errors()
     )
-    local path, socket, server, pane
+    local lines = {}
+    for line in worker:output():gmatch("[^\n]+") do
+        lines[#lines + 1] = line
+    end
+    return lines[1], lines[2], tonumber(lines[3]), tonumber(lines[4])
+end
+
+local function release_worker_fixture(path)
+    if path and fs.stat(path) then
+        local released = sandbox_host.release(path, fixture.tmux())
+        assert(#released.answering == 0, sandbox_host.describe(released, path))
+        fs.remove_tree(path)
+    end
+end
+
+function M.test_sigterm_unwinds_fixture_in_worker()
+    local worker = start_worker()
+    local path, server, pane
     local ok, failure = pcall(function()
-        test.assertTrue(
-            worker:expect(function(fresh)
-                return select(2, fresh:gsub("\n", "")) >= 4
-            end, fixture.DEADLINE),
-            worker:errors()
-        )
-        local lines = {}
-        for line in worker:output():gmatch("[^\n]+") do
-            lines[#lines + 1] = line
-        end
-        path, socket, server, pane = lines[1], lines[2], tonumber(lines[3]), tonumber(lines[4])
+        local _
+        path, _, server, pane = worker_fixture(worker)
         worker:kill("sigterm")
         test.assertTrue(worker:wait(fixture.DEADLINE), worker:errors())
         test.assertEquals(worker.code, 143, worker:errors())
@@ -161,18 +177,42 @@ function M.test_sigterm_unwinds_fixture_in_worker()
         test.assertTrue(observe(pane)(), "owned pane survived SIGTERM")
     end)
     worker:close()
-    if socket and fs.stat(socket) then
-        child.run(
-            { fixture.tmux(), "-f", "/dev/null", "-S", socket, "kill-server" },
-            { timeout = 1 }
-        )
-    end
-    if path then
-        fs.remove_tree(path)
-    end
+    release_worker_fixture(path)
     if not ok then
         error(failure, 0)
     end
+end
+
+function M.test_sandbox_owner_retires_the_fixture_of_a_killed_worker()
+    local outer = assert(os.getenv(sandbox.MARKER))
+    uv.os_unsetenv(sandbox.MARKER)
+    uv.os_unsetenv("TMUX_TMPDIR")
+    local worker, directory, path, socket, server, pane
+    local ok, status = pcall(sandbox_host.run, function()
+        directory = assert(os.getenv(sandbox.MARKER))
+        worker = start_worker()
+        path, socket, server, pane = worker_fixture(worker)
+        test.assertTrue(child.alive(server))
+        test.assertTrue(child.alive(pane))
+        worker:kill()
+        test.assertTrue(worker:wait(fixture.DEADLINE), worker:errors())
+        test.assertEquals(worker.signal, 9)
+        return 128 + worker.signal
+    end)
+    uv.os_setenv(sandbox.MARKER, outer)
+    uv.os_setenv("TMUX_TMPDIR", outer)
+    if worker then
+        worker:close()
+    end
+    local remaining = server and child.wait_gone({ server, pane }, fixture.DEADLINE)
+    local socket_stat = socket and fs.stat(socket)
+    release_worker_fixture(path)
+    test.assertTrue(ok, status)
+    test.assertNotNil(remaining, "worker did not start a fixture")
+    test.assertEquals(remaining, {}, "the sandbox owner left the worker's processes alive")
+    test.assertNil(socket_stat, "the sandbox owner left the worker's socket")
+    test.assertNil(fs.stat(directory), "the sandbox owner left its directory")
+    test.assertEquals(status, 137, "the sandbox owner replaced the worker's failure")
 end
 
 return M

@@ -175,6 +175,16 @@ function M.test_variables_that_select_nothing_survive_entering()
     test.assertStrContains(result.stdout, "kept\t/custom/tmux")
 end
 
+function M.test_fixture_executable_selectors_return_only_the_path()
+    local fixture = require("tests.support.fixture")
+    local env = { LIBTMUX_TEST_TMUX = fake, LIBTMUX_TEST_LUA = fake, LIBTMUX_TEST_NVIM = fake }
+    with_environment(env, function()
+        for _, name in ipairs({ "tmux", "lua", "luajit", "nvim" }) do
+            test.assertEquals(select("#", fixture[name]()), 1, name)
+        end
+    end)
+end
+
 function M.test_fixture_prefers_libtmux_test_tmux_and_falls_back_through_tmux_bin()
     local fixture = require("tests.support.fixture")
     local preferred = recorder.install(root .. "/preferred")
@@ -326,11 +336,8 @@ function M.test_release_stops_each_server_wherever_it_sits_and_removes_the_direc
     )
     local stopped = {}
     for _, call in ipairs(recorder.calls(log)) do
-        test.assertEquals(
-            { call.argv[1], call.argv[2], call.argv[4] },
-            { "-N", "-S", "kill-server" }
-        )
-        stopped[#stopped + 1] = call.argv[3]
+        test.assertEquals(call.argv, { "-S", call.argv[2], "kill-server" })
+        stopped[#stopped + 1] = call.argv[2]
     end
     table.sort(stopped)
     table.sort(sockets)
@@ -457,8 +464,8 @@ function M.test_the_process_that_made_the_sandbox_fails_the_run_that_leaks()
         )
         local calls = recorder.calls(log)
         test.assertEquals(#calls, 1)
-        test.assertEquals(calls[1].argv[4], "kill-server", "the leaked server was not stopped")
-        test.assertEquals(calls[1].argv[3]:sub(-#path), path)
+        test.assertEquals(calls[1].argv[3], "kill-server", "the leaked server was not stopped")
+        test.assertEquals(calls[1].argv[2]:sub(-#path), path)
         test.assertEquals(calls[1].set, {}, "the stop was given an ambient selector")
     end
 end
