@@ -462,6 +462,15 @@ function Request:cancel(reason)
     return true
 end
 
+local function expire(req)
+    return req:cancel(errors.new("deadline_exceeded", "request deadline expired"))
+end
+
+function Request:_expire_if_due()
+    local deadline = self._deadline
+    return deadline ~= nil and self._runtime._driver.now() >= deadline and expire(self)
+end
+
 function Request:await()
     local co = coroutine.running()
     local scope = co and managed[co]
@@ -583,7 +592,7 @@ function Runtime:_submit(spec, logical)
     end
     self._submitted = self._submitted + 1
     local req = request(self, owner)
-    req._spec, req._effect = spec, spec.effect
+    req._spec, req._effect, req._deadline = spec, spec.effect, deadline
     req:_retain(bytes)
     if logical then
         req._logical = true
@@ -595,11 +604,11 @@ function Runtime:_submit(spec, logical)
     if deadline then
         local remaining = deadline - self._driver.now()
         if remaining <= 0 then
-            req:cancel(errors.new("deadline_exceeded", "request deadline expired"))
+            expire(req)
             return req
         end
         local ok, cancel = pcall(self._driver.timer, remaining, function()
-            req:cancel(errors.new("deadline_exceeded", "request deadline expired"))
+            expire(req)
         end)
         if not ok then
             req:_settle(nil, errors.wrap(cancel, "host_error"))

@@ -753,6 +753,10 @@ Each event carries the pane's bytes and a sequence number. A slow reader loses
 events: the watch ends with `observation_gap` instead of dropping them
 silently.
 
+For a program that answers in lines, open `observation:watch_pane_lines(pane)`.
+The [calculator example](docs/control.md#wait-for-a-result-line) waits five
+seconds for a line starting with `result=`, even while the pane prints progress.
+
 More: [observing a session](docs/control.md).
 
 ## Use it from Neovim

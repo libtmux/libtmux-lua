@@ -1,7 +1,7 @@
 local host = rawget(_G, "vim")
 local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
 
-local function work(runtime)
+local function handles(runtime)
     local server = assert(runtime
         :connect({
             binary = assert(os.getenv("TMUX_BIN")),
@@ -22,6 +22,11 @@ local function work(runtime)
         :await())
     local session = assert(server:handle(snapshot, assert(snapshot.sessions:first())))
     local pane = assert(server:handle(snapshot, assert(snapshot.panes:first())))
+    return server, session, pane
+end
+
+local function work(runtime)
+    local server, session, pane = handles(runtime)
     local first, second = server:observe(session), server:observe(session)
     local a, b = assert(first:await()), assert(second:await())
     local generation = assert(a:coverage()).generation
@@ -68,6 +73,45 @@ local function work(runtime)
     assert(not rawequal(generation, assert(reopened:coverage()).generation))
     -- Root return must close the remaining observer without explicit close.
     return "shared observation passed"
+end
+
+local function read_reply(runtime)
+    local server, session, pane = handles(runtime)
+    assert(pane:respawn({
+        kill = true,
+        argv = {
+            assert(os.getenv("LIBTMUX_TEST_LUA")),
+            assert(os.getenv("LIBTMUX_OUTPUT_SCRIPT")),
+            "reply",
+        },
+    }):await())
+    assert(pane:wait_for_text("READY", { timeout = 1500 }):await())
+    local observation = assert(server:observe(session):await())
+    local raw = assert(observation:watch_pane(pane, { max_bytes = 1024 }):await())
+    local lines = assert(observation:watch_pane_lines(pane):await())
+    assert(pane:send_text("sum 19 23"):await())
+    assert(pane:send_keys({ "Enter" }):await())
+    ---@diagnostic disable-next-line: different-requires
+    local uv = host and (host.uv or host.loop) or require("luv")
+    local deadline = uv.hrtime() / 1e6 + 1500
+    local bytes = ""
+    repeat
+        bytes = bytes .. assert(raw:next({ deadline = deadline }):await()).data
+    until bytes:find("result=\195", 1, true)
+    assert(bytes:find("sum 19 23\r\n", 1, true), "expected terminal echo")
+    local reply, err = lines:next({ prefix = "result=", timeout = 50 }):await()
+    assert(reply == nil and err and err.code == "deadline_exceeded", tostring(err or reply))
+    assert(pane:send_text("continue"):await())
+    assert(pane:send_keys({ "Enter" }):await())
+    reply = assert(lines:next({ prefix = "result=", timeout = 1500 }):await())
+    assert(reply == "result=\195\169=42", reply)
+    assert(assert(lines:next({ timeout = 1500 }):await()) == "next line")
+    assert(observation:close():await())
+    return "complete reply passed"
+end
+
+if os.getenv("LIBTMUX_OBSERVATION_CASE") == "reply" then
+    work = read_reply
 end
 
 if host then

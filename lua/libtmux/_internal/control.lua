@@ -9,6 +9,9 @@ local connections, watches =
 local pane_projection = assert(metadata.projection("pane", "3.3a", { "id", "window_id" }))
 local defaults = { max_bytes = 4194304, max_pending = 128, max_watches = 128, timeout = 750 }
 local watch_defaults = { max_bytes = 1048576, max_events = 1024 }
+local line_defaults = { max_bytes = 1048576, max_lines = 1024, max_line_bytes = 65536 }
+local fragment_overhead = 8
+local line_work_items, line_work_bytes = 64, 65536
 local terminate, pump, housekeeping
 
 local function failure(code, message, effect, cause, partial)
@@ -104,6 +107,24 @@ local function release(state, amount)
     end
 end
 
+local function enqueue(queue, item)
+    if queue.last then
+        queue.last.next = item
+    else
+        queue.first = item
+    end
+    queue.last, queue.count = item, queue.count + 1
+end
+
+local function dequeue(queue)
+    local item = queue.first
+    queue.first, queue.count = item.next, queue.count - 1
+    if not queue.first then
+        queue.last = nil
+    end
+    return item
+end
+
 local function drop_watch(watch, err)
     if watch.closed then
         return
@@ -111,7 +132,8 @@ local function drop_watch(watch, err)
     watch.closed, watch.error = true, err
     watch.owner.watches[watch] = nil
     watch.owner.watch_count = watch.owner.watch_count - 1
-    watch.queue = {}
+    watch.owner.runtime:_cancel_work(watch.line_work)
+    watch.line_work, watch.queue, watch.input, watch.fragments = nil, nil, nil, nil
     release(watch.owner, watch.bytes)
     watch.bytes, watch.data_bytes = 0, 0
     if watch.projection_bytes then
@@ -161,40 +183,170 @@ local function drop_watch(watch, err)
     end
 end
 
-local function deliver(watch, event)
-    if watch.closed then
-        return
-    end
-    local state, bytes = watch.owner, cost(event)
-    local data_bytes = #(event.data or "")
+local function retain_output(watch, bytes, data_bytes, complete)
+    local limits = watch.limits
+    local items = watch.queue.count + (complete and 1 or 0)
     local retained, err
-    if watch.bytes + bytes <= watch.limits.max_bytes and #watch.queue < watch.limits.max_events then
-        retained, err = state.budget:retain(bytes)
+    if
+        watch.bytes + bytes <= limits.max_bytes
+        and items <= (limits.max_lines or limits.max_events)
+    then
+        retained, err = watch.owner.budget:retain(bytes)
     end
     if not retained then
+        local partial = { dropped_bytes = watch.data_bytes + data_bytes }
+        partial[limits.max_lines and "dropped_lines" or "dropped_events"] = items
         drop_watch(
             watch,
-            failure("observation_gap", "observation buffer limit reached", "unknown", err, {
-                dropped_bytes = watch.data_bytes + data_bytes,
-                dropped_events = #watch.queue + 1,
-            })
+            failure("observation_gap", "observation buffer limit reached", "unknown", err, partial)
         )
+    end
+    return retained
+end
+
+local function settle_read(watch, pending, value, bytes)
+    local state = watch.owner
+    local transferred, err = state.budget:transfer(pending.request, bytes)
+    if transferred then
+        pending.settle(value)
+    else
+        release(state, bytes)
+        pending.settle(nil, err)
+    end
+    pending.retire()
+end
+
+local function deliver(watch, value, bytes, data_bytes)
+    if watch.closed or not retain_output(watch, bytes, data_bytes, true) then
         return
     end
     if watch.waiter then
         local pending = watch.waiter
         watch.waiter = nil
-        local transferred, transfer_error = state.budget:transfer(pending.request, bytes)
-        if transferred then
-            pending.settle(event)
-        else
-            release(state, bytes)
-            pending.settle(nil, transfer_error)
-        end
-        pending.retire()
+        settle_read(watch, pending, value, bytes)
     else
-        watch.queue[#watch.queue + 1] = { event = event, bytes = bytes, data_bytes = data_bytes }
+        enqueue(watch.queue, { value = value, bytes = bytes, data_bytes = data_bytes })
         watch.bytes, watch.data_bytes = watch.bytes + bytes, watch.data_bytes + data_bytes
+    end
+end
+
+local function matches(line, prefix)
+    return prefix == nil or line:sub(1, #prefix) == prefix
+end
+
+local function read_output(watch, pending)
+    local item = dequeue(watch.queue)
+    watch.bytes, watch.data_bytes = watch.bytes - item.bytes, watch.data_bytes - item.data_bytes
+    if matches(item.value, pending.prefix) then
+        watch.waiter = nil
+        settle_read(watch, pending, item.value, item.bytes)
+    else
+        release(watch.owner, item.bytes)
+    end
+    return item.bytes
+end
+
+local function frame_line(watch, input, pending)
+    local data, start = input.value, input.offset
+    local newline = data:find("\n", start, true)
+    local last = newline and newline - 1 or #data
+    local size = last - start + 1
+    if watch.line_size + size > watch.limits.max_line_bytes then
+        drop_watch(watch, failure("observation_gap", "pane line exceeds max_line_bytes", "unknown"))
+        return 0
+    end
+
+    local consumed = (newline or last) - start + 1
+    input.offset = start + consumed
+    watch.data_bytes = watch.data_bytes - consumed
+    -- Keep the whole chunk charged until the watch can release its string.
+    if input.offset > #data then
+        dequeue(watch.input)
+        watch.bytes = watch.bytes - input.bytes
+        release(watch.owner, input.bytes)
+    end
+
+    local fragments = watch.fragments
+    if newline then
+        local line = data:sub(start, last)
+        if #fragments > 0 then
+            local retained = watch.line_size + fragment_overhead * #fragments
+            fragments[#fragments + 1] = line
+            line = table.concat(fragments)
+            watch.bytes = watch.bytes - retained
+            watch.data_bytes = watch.data_bytes - watch.line_size
+            watch.fragments, watch.line_size = {}, 0
+            release(watch.owner, retained)
+        end
+        if line:sub(-1) == "\r" then
+            line = line:sub(1, -2)
+        end
+        if pending and pending.request:_expire_if_due() then
+            pending = nil
+        end
+        if not pending or matches(line, pending.prefix) then
+            deliver(watch, line, #line + 32, #line)
+        end
+        return consumed + #line
+    elseif retain_output(watch, size + fragment_overhead, size, false) then
+        fragments[#fragments + 1] = data:sub(start, last)
+        watch.line_size = watch.line_size + size
+        watch.bytes = watch.bytes + size + fragment_overhead
+        watch.data_bytes = watch.data_bytes + size
+    end
+    return consumed
+end
+
+local function drain_line_watch(watch)
+    local bytes = 0
+    for _ = 1, line_work_items do
+        if watch.closed or bytes >= line_work_bytes then
+            return
+        end
+        local pending = watch.waiter
+        if pending and watch.queue.first then
+            if not pending.request:_expire_if_due() then
+                bytes = bytes + read_output(watch, pending)
+            end
+        elseif watch.input.first then
+            bytes = bytes + frame_line(watch, watch.input.first, pending)
+        else
+            return
+        end
+    end
+end
+
+-- A line watch owns its input and at most one queued slice of framing or filtering.
+local function schedule_line_watch(watch)
+    if
+        watch.closed
+        or watch.line_work
+        or not (watch.input.first or (watch.waiter and watch.queue.first))
+    then
+        return
+    end
+    local runtime = watch.owner.runtime
+    local ok, work = pcall(runtime._enqueue, runtime, function()
+        watch.line_work = nil
+        drain_line_watch(watch)
+        schedule_line_watch(watch)
+    end)
+    if ok then
+        watch.line_work = work
+    else
+        drop_watch(
+            watch,
+            failure("observation_gap", "could not schedule pane line work", "unknown", work)
+        )
+    end
+end
+
+local function receive_line_data(watch, data)
+    local bytes = #data + 32
+    if #data > 0 and retain_output(watch, bytes, #data, false) then
+        enqueue(watch.input, { value = data, bytes = bytes, offset = 1 })
+        watch.bytes, watch.data_bytes = watch.bytes + bytes, watch.data_bytes + #data
+        schedule_line_watch(watch)
     end
 end
 
@@ -519,7 +671,7 @@ local function event(state, item)
                     )
                 )
             else
-                deliver(watch, {
+                local value_event = {
                     kind = "format",
                     generation = state.generation,
                     server_generation = state.server_generation,
@@ -529,12 +681,15 @@ local function event(state, item)
                     window_id = window,
                     index = numeric_index,
                     value = rows[1],
-                })
+                }
+                deliver(watch, value_event, cost(value_event), 0)
             end
         end
     end
     for watch in pairs(state.watches) do
-        if
+        if watch.input and item.pane == watch.pane and item.data then
+            receive_line_data(watch, item.data)
+        elseif
             (watch.pane and not watch.projection and item.pane == watch.pane and item.data)
             or watch.notifications
         then
@@ -551,7 +706,7 @@ local function event(state, item)
                     copy[key] = value
                 end
             end
-            deliver(watch, copy)
+            deliver(watch, copy, cost(copy), #(copy.data or ""))
         end
     end
 end
@@ -678,8 +833,8 @@ function Connection:coverage()
     }
 end
 
-local function open_watch(state, pane, options, notifications, projection)
-    local limits, err = options_copy(options, watch_defaults)
+local function open_watch(state, pane, options, notifications, projection, lines)
+    local limits, err = M.prepare_watch(options, lines)
     if not limits then
         return rejected(state.runtime, err)
     end
@@ -711,9 +866,12 @@ local function open_watch(state, pane, options, notifications, projection)
             limits = limits,
             pane = pane,
             notifications = notifications,
-            queue = {},
+            queue = { count = 0 },
+            input = lines and { count = 0 } or nil,
             bytes = 0,
             data_bytes = 0,
+            fragments = lines and {} or nil,
+            line_size = 0,
             projection = projection,
             projection_bytes = projection_bytes,
         }
@@ -772,6 +930,17 @@ function Connection:watch_pane(pane, options)
     return open_watch(assert(connections[self], "invalid control connection"), pane, options, false)
 end
 
+function Connection:watch_pane_lines(pane, options)
+    return open_watch(
+        assert(connections[self], "invalid control connection"),
+        pane,
+        options,
+        false,
+        nil,
+        true
+    )
+end
+
 function Connection:watch_notifications(options)
     return open_watch(assert(connections[self], "invalid control connection"), nil, options, true)
 end
@@ -793,55 +962,68 @@ end
 
 function Watch:next(options)
     local watch = assert(watches[self], "invalid watch")
+    local runtime = watch.owner.runtime
+    local lines = watch.limits.max_line_bytes ~= nil
     if options == nil then
         options = {}
     end
     if type(options) ~= "table" or getmetatable(options) ~= nil then
         return rejected(
-            watch.owner.runtime,
+            runtime,
             failure("invalid_argument", "watch read options must be a plain table")
         )
     end
     for key in next, options do
-        if key ~= "timeout" and key ~= "deadline" then
-            return rejected(
-                watch.owner.runtime,
-                failure("invalid_argument", "unknown watch read option")
-            )
+        if key ~= "timeout" and key ~= "deadline" and not (lines and key == "prefix") then
+            return rejected(runtime, failure("invalid_argument", "unknown watch read option"))
         end
     end
-    return watch.owner.runtime:_logical_request({
-        timeout = rawget(options, "timeout"),
-        deadline = rawget(options, "deadline"),
-        operation = "watch.next",
+    local prefix = options.prefix
+    if prefix ~= nil and (type(prefix) ~= "string" or #prefix > watch.limits.max_line_bytes) then
+        return rejected(
+            runtime,
+            failure("invalid_argument", "line prefix must be a bounded string")
+        )
+    end
+    return runtime:_logical_request({
+        timeout = options.timeout,
+        deadline = options.deadline,
+        bytes = prefix and #prefix or 0,
+        operation = lines and "line_watch.next" or "watch.next",
         effect = "not_sent",
         start = function(settle, retire, request)
             if watch.waiter then
                 settle(nil, failure("concurrent_read", "watch already has a pending read"))
                 retire()
-            elseif #watch.queue > 0 then
-                local item = table.remove(watch.queue, 1)
-                watch.bytes, watch.data_bytes =
-                    watch.bytes - item.bytes, watch.data_bytes - item.data_bytes
-                local transferred, err = watch.owner.budget:transfer(request, item.bytes)
-                if transferred then
-                    settle(item.event)
-                else
-                    release(watch.owner, item.bytes)
-                    settle(nil, err)
-                end
+                return
+            end
+            if lines and request:_expire_if_due() then
                 retire()
-            elseif watch.closed then
+                return
+            end
+            if watch.closed then
                 settle(nil, watch.error)
                 retire()
-            else
-                watch.waiter = { settle = settle, retire = retire, request = request }
-                return function()
-                    if watch.waiter and watch.waiter.request == request then
-                        watch.waiter = nil
-                    end
-                    retire()
+                return
+            end
+            local pending = {
+                settle = settle,
+                retire = retire,
+                request = request,
+                prefix = prefix,
+            }
+            watch.waiter = pending
+            if lines then
+                schedule_line_watch(watch)
+            elseif watch.queue.first then
+                read_output(watch, pending)
+                return
+            end
+            return function()
+                if watch.waiter == pending then
+                    watch.waiter = nil
                 end
+                retire()
             end
         end,
     })
@@ -870,8 +1052,8 @@ function M.prepare(options)
     return options_copy(options, defaults)
 end
 
-function M.prepare_watch(options)
-    return options_copy(options, watch_defaults)
+function M.prepare_watch(options, lines)
+    return options_copy(options, lines and line_defaults or watch_defaults)
 end
 
 function M.open(runtime, bound, options)
