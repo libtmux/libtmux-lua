@@ -42,6 +42,9 @@ that already runs. The tested programs are
 - The daemon runs with `exit-empty off`, so it stays up with no session. The
   call resolves once the server answers; create sessions with
   [`new_session`](creation.md).
+- If the version check refuses the daemon, the runtime attempts to stop it
+  and remove its directory before returning `unsupported_version`. If the
+  daemon still answers, runtime shutdown retries cleanup.
 - The directory name and tmux's socket alias must fit `sun_path`: 107 bytes on
   Linux, 103 on macOS and the BSDs. A `root` more than 45 bytes under that
   limit fails with `invalid_endpoint` before anything is created. Without
