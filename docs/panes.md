@@ -145,6 +145,27 @@ How it ends:
 After the server ends, the `Server` handle is stale and later calls return
 `stale_generation`. Connect again.
 
+On the Linux builds below, this query distinguishes a normal exit from
+SIGTERM in a retained pane.
+
+```lua
+local query = require("libtmux.query")
+local snapshot = assert(server:snapshot({
+    fields = { panes = { "dead", "dead_status", "dead_signal" } },
+}):await())
+local row = assert(snapshot.panes:where({ id = pane:reference().id }):one())
+if row.dead and row.dead_status ~= query.NULL then
+    print(row.dead_status)
+elseif row.dead and row.dead_signal == "15" then
+    print("SIGTERM")
+end
+```
+
+After a normal exit, `dead_status` holds the numeric exit code and
+`dead_signal` is `query.NULL`. After a signal, `dead_status` is
+`query.NULL`. The signal string comes from tmux. Linux builds of tmux 3.3a
+and 3.8 reported `row.dead_signal == "15"` for SIGTERM.
+
 ## Clear history
 
 `clear_history()` clears the pane's retained history and exits all its modes,
