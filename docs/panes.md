@@ -161,7 +161,15 @@ same process, generation and error rules as the other pane mutations.
 `send_text(text)` sends NUL-free UTF-8 with `send-keys -l`.
 
 - It adds no Enter. A CR or LF already in the argument is sent as written.
-- It accepts at most 65,536 bytes. It is not a binary-input method.
+- Lua accepts up to 65,536 bytes. tmux also limits the size of the encoded
+  command. On Linux with tmux 3.3a and 3.8, a single 16,000-byte ASCII
+  string arrived. Sending 16,384 bytes returned `exit_failed` with
+  `command too long` in `err.partial.stderr`.
+
+For longer input, split the text at UTF-8 character boundaries and await
+each chunk in order. Sixteen 4,096-byte ASCII chunks delivered 65,536 bytes
+on those builds. If a later send fails, earlier chunks may already have
+reached the program. Retrying the whole string can duplicate input.
 
 `send_keys(names, options)` takes a dense list of up to 1,024 names, each at
 most 64 bytes.
