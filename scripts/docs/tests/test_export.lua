@@ -6,6 +6,23 @@ local json = require("support.json")
 local repo = require("support.repo")
 local M = {}
 
+local CURRENT_TYPES = {
+    "libtmux.Buffer",
+    "libtmux.Client",
+    "libtmux.Configurable",
+    "libtmux.Entity",
+    "libtmux.Pane",
+    "libtmux.Reference",
+    "libtmux.Request",
+    "libtmux.Runtime",
+    "libtmux.Selection",
+    "libtmux.Server",
+    "libtmux.Session",
+    "libtmux.Snapshot",
+    "libtmux.Window",
+    "libtmux.WindowLink",
+}
+
 local function read(relative)
     return files.read(repo.root .. "/" .. relative)
 end
@@ -67,19 +84,10 @@ function M.test_the_export_is_deterministic_json()
     test.assertEquals(json.encode(value), '{"b":[2,{"z":1,"a":2}],"a":"x"}')
 end
 
-function M.test_every_handle_class_is_a_required_export()
-    local expected = {}
-    for _, name in ipairs(export.EXPECTED_TYPES) do
-        expected[name] = true
-    end
-    local classes = {}
-    local entity = read("lua/libtmux/_internal/entity.lua")
-    for name in entity:gmatch("\n%-%-%-@class (libtmux%.[%w_]+)") do
-        classes[#classes + 1] = name
-    end
-    test.assertTrue(expected["libtmux.Session"])
-    for _, name in ipairs(classes) do
-        test.assertTrue(expected[name], name .. " is not a required export")
+function M.test_the_checkout_requires_all_current_handle_classes()
+    local required = export.required_types(repo.root)
+    for _, name in ipairs(CURRENT_TYPES) do
+        test.assertTrue(required[name], name)
     end
 end
 
@@ -99,59 +107,182 @@ function M.test_declarations_drop_private_fields_and_sort_by_name_and_position()
     test.assertEquals(declarations[1].defines[1].file, "lua/x.lua")
 end
 
-function M.test_the_export_refuses_what_it_must_not_publish()
-    local function payload(declarations)
-        local all = {}
-        for _, name in ipairs(export.EXPECTED_TYPES) do
-            all[#all + 1] = { name = name, fields = {}, defines = {} }
-        end
-        for module, names in pairs(export.EXPECTED_MODULES) do
-            local fields = {}
-            for _, name in ipairs(names) do
-                fields[#fields + 1] = { name = name, file = "lua/libtmux/x.lua" }
-            end
-            all[#all + 1] = { name = module, fields = fields, defines = {} }
-        end
-        for _, extra in ipairs(declarations or {}) do
-            all[#all + 1] = extra
-        end
-        return { declarations = all }
+function M.test_root_module_keeps_public_fields()
+    local raw = json.decode([==[[
+        {"name":"libtmux","fields":[{"name":"_VERSION"},{"name":"option_names"}]}]]==])
+    local declarations = export.public_declarations(raw)
+    test.assertEquals(#declarations, 1)
+    test.assertEquals(declarations[1].name, "libtmux")
+    test.assertEquals(#declarations[1].fields, 1)
+    test.assertEquals(declarations[1].fields[1].name, "option_names")
+end
+
+local function historical_source()
+    local root = fs.mkdtemp("libtmux-docs-source-")
+    fs.mkdir_p(root .. "/lua/libtmux")
+    files.write(root .. "/lua/libtmux/init.lua", 'return { _VERSION = "0.1.1" }\n')
+    return root
+end
+
+local function payload(source, declarations)
+    local all = {}
+    for name in pairs(export.required_types(source)) do
+        all[#all + 1] = { name = name, fields = {}, defines = {} }
     end
-    export.validate(payload())
-    test.assertErrorMsgContains(
-        "invalid declaration source",
-        export.validate,
-        payload({ { name = "libtmux.X", fields = { { name = "x", file = "lua/tests/y.lua" } } } })
+    for module, names in pairs(export.EXPECTED_MODULES) do
+        local fields = {}
+        for _, name in ipairs(names) do
+            fields[#fields + 1] = { name = name, file = "lua/libtmux/x.lua" }
+        end
+        all[#all + 1] = { name = module, fields = fields, defines = {} }
+    end
+    for _, extra in ipairs(declarations or {}) do
+        all[#all + 1] = extra
+    end
+    return { declarations = all }
+end
+
+function M.test_root_module_coverage_follows_the_selected_initializer()
+    local root = historical_source()
+    local init = root .. "/lua/libtmux/init.lua"
+    local historical_payload = payload(root)
+    local previous_root = export.EXPECTED_MODULES.libtmux
+    export.EXPECTED_MODULES.libtmux = { "catalog_field" }
+    local historical, historical_error = pcall(export.validate, historical_payload, root)
+    export.EXPECTED_MODULES.libtmux = previous_root
+    local extra_module, extra_module_error =
+        pcall(export.validate, payload(root, { { name = "libtmux" } }), root)
+    local missing_runtime = payload(root)
+    for _, entry in ipairs(missing_runtime.declarations) do
+        if entry.name == "libtmux.runtime.nvim" then
+            entry.fields = {}
+        end
+    end
+    local runtime, runtime_error = pcall(export.validate, missing_runtime, root)
+
+    files.write(
+        init,
+        [[---@class libtmux
+local Root = { _VERSION = "0.1.1" }
+function Root.option_names() end
+function Root.hook_names() end
+Root.setting_descriptor = function() end
+function Root._private() end
+return Root
+]]
     )
-    test.assertErrorMsgContains(
-        "invalid declaration source",
-        export.validate,
-        payload({ { name = "libtmux.X", fields = { { name = "x", file = "elsewhere.lua" } } } })
+    local missing_module, module_error = pcall(export.validate, payload(root), root)
+    local declaration = {
+        name = "libtmux",
+        fields = { { name = "option_names" }, { name = "hook_names" } },
+    }
+    local missing_field, field_error = pcall(export.validate, payload(root, { declaration }), root)
+    declaration.fields[3] = { name = "setting_descriptor" }
+    local complete, complete_error = pcall(export.validate, payload(root, { declaration }), root)
+    declaration.fields[4] = { name = "unexpected" }
+    local extra_field, extra_error = pcall(export.validate, payload(root, { declaration }), root)
+    fs.remove_tree(root)
+
+    test.assertTrue(historical, tostring(historical_error))
+    test.assertFalse(extra_module)
+    test.assertStrContains(tostring(extra_module_error), "unexpected public module: libtmux")
+    test.assertFalse(runtime)
+    test.assertStrContains(
+        tostring(runtime_error),
+        "coverage differs for libtmux.runtime.nvim: missing=[start]"
     )
-    test.assertErrorMsgContains(
-        "private helper exported",
-        export.validate,
-        payload({ { name = "libtmux.X", defines = { { name = "_p", file = "lua/a.lua" } } } })
+    test.assertFalse(missing_module)
+    test.assertStrContains(tostring(module_error), "missing public module: libtmux")
+    test.assertFalse(missing_field)
+    test.assertStrContains(
+        tostring(field_error),
+        "coverage differs for libtmux: missing=[setting_descriptor]"
     )
-    test.assertErrorMsgContains(
-        "machine-specific path",
-        export.validate,
-        payload({
-            {
-                name = "libtmux.X",
-                defines = { { name = "p", file = "lua/a.lua", note = "/home/x/y" } },
-            },
-        })
+    test.assertTrue(complete, tostring(complete_error))
+    test.assertFalse(extra_field)
+    test.assertStrContains(
+        tostring(extra_error),
+        "coverage differs for libtmux: missing=[] extra=[unexpected]"
     )
-    local missing = payload()
-    table.remove(missing.declarations, 1)
-    test.assertErrorMsgContains("missing public types", export.validate, missing)
-    local extra = payload()
-    table.insert(
-        extra.declarations[#extra.declarations].fields,
-        { name = "surprise", file = "lua/a.lua" }
-    )
-    test.assertErrorMsgContains("public module coverage differs", export.validate, extra)
+end
+
+function M.test_export_checks_the_classes_and_aliases_declared_in_the_selected_source()
+    local root = historical_source()
+    fs.mkdir_p(root .. "/lua/libtmux/_internal")
+    local entities = root .. "/lua/libtmux/_internal/entity.lua"
+    files.write(entities, "---@class libtmux.Reference\n---@class libtmux.Entity<T>\n")
+    local archive = payload(root)
+    local ok, problem = pcall(export.validate, archive, root)
+    local options = root .. "/lua/libtmux/_internal/options_catalog.lua"
+    files.write(options, "---@alias libtmux.ShellOption string\n")
+    local accepted_option, missing_option = pcall(export.validate, archive, root)
+    assert(os.remove(options))
+    files.append(entities, "---@class libtmux.Pane: libtmux.Entity\n")
+    local accepted, missing = pcall(export.validate, archive, root)
+    fs.remove_tree(root)
+    test.assertTrue(ok, tostring(problem))
+    test.assertFalse(accepted_option)
+    test.assertStrContains(tostring(missing_option), "missing public types: libtmux.ShellOption")
+    test.assertFalse(accepted)
+    test.assertStrContains(tostring(missing), "missing public types: libtmux.Pane")
+end
+
+function M.test_the_export_refuses_what_it_must_not_publish()
+    local root = historical_source()
+    local ok, problem = pcall(function()
+        export.validate(payload(root), root)
+        test.assertErrorMsgContains(
+            "invalid declaration source",
+            export.validate,
+            payload(
+                root,
+                { { name = "libtmux.X", fields = { { name = "x", file = "lua/tests/y.lua" } } } }
+            ),
+            root
+        )
+        test.assertErrorMsgContains(
+            "invalid declaration source",
+            export.validate,
+            payload(
+                root,
+                { { name = "libtmux.X", fields = { { name = "x", file = "elsewhere.lua" } } } }
+            ),
+            root
+        )
+        test.assertErrorMsgContains(
+            "private helper exported",
+            export.validate,
+            payload(
+                root,
+                { { name = "libtmux.X", defines = { { name = "_p", file = "lua/a.lua" } } } }
+            ),
+            root
+        )
+        test.assertErrorMsgContains(
+            "machine-specific path",
+            export.validate,
+            payload(root, {
+                {
+                    name = "libtmux.X",
+                    defines = { { name = "p", file = "lua/a.lua", note = "/home/x/y" } },
+                },
+            }),
+            root
+        )
+        local missing = payload(root)
+        table.remove(missing.declarations, 1)
+        test.assertErrorMsgContains("missing public types", export.validate, missing, root)
+        local extra = payload(root)
+        table.insert(
+            extra.declarations[#extra.declarations].fields,
+            { name = "surprise", file = "lua/a.lua" }
+        )
+        test.assertErrorMsgContains("public module coverage differs", export.validate, extra, root)
+    end)
+    fs.remove_tree(root)
+    if not ok then
+        error(problem, 0)
+    end
 end
 
 function M.test_the_rock_metadata_and_bundles_come_from_the_checkout()
