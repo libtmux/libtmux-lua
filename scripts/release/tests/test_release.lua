@@ -67,23 +67,29 @@ local function prepare(root, version, check)
     return ok, failure
 end
 
-local function commit_all(root, tag)
-    git(root, "add", ".")
-    git(
-        root,
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "Release"
+local function with_release_checkout(body)
+    local ref = "refs/tags/v0.1.1"
+    local code, output = shell.run(
+        { "git", "rev-parse", "--verify", "--quiet", ref .. "^{commit}" },
+        { cwd = ROOT }
     )
-    git(root, "tag", tag)
-    git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
-    return git(root, "rev-parse", "HEAD"):match("%S+")
+    if code == 1 then
+        test.skip("the existing v0.1.1 release ref is not available in this checkout")
+    end
+    test.assertEquals(code, 0, output)
+    local head = assert(output:match("^(%x+)"))
+    local directory = fs.mkdtemp("libtmux-lua-release-ref-")
+    local ok, failure = pcall(function()
+        git(directory, "init", "-q")
+        git(directory, "fetch", "--quiet", "--no-tags", "--update-shallow", ROOT, ref .. ":" .. ref)
+        git(directory, "checkout", "--quiet", "--detach", head)
+        git(directory, "update-ref", "refs/remotes/origin/master", head)
+        body(directory, head)
+    end)
+    fs.remove_tree(directory)
+    if not ok then
+        error(failure, 0)
+    end
 end
 
 local root, prepared
@@ -194,39 +200,79 @@ function M.test_invalid_identity_does_not_modify_files()
 end
 
 function M.test_publication_requires_a_canonical_tag_push_and_exact_commit()
+    with_release_checkout(function(directory, head)
+        local event = event_with({ ref = "refs/tags/v0.1.1" })
+        release.verify_release(directory, event, head)
+        test.assertErrorMsgContains(
+            "release tag, checkout and tested commit differ",
+            release.verify_release,
+            directory,
+            event,
+            string.rep("0", 40)
+        )
+    end)
+end
+
+function M.test_publication_requires_a_tag_even_when_a_branch_has_the_release_name()
     start_prepared()
-    local head = commit_all(root, "v0.1.0alpha1")
-    local event = event_with({})
-    release.verify_release(root, event, head)
-    local changelog = files.read(root .. "/CHANGES.md")
+    git(root, "add", ".")
+    git(
+        root,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "Prepared release"
+    )
+    git(root, "branch", "v0.1.0alpha1")
+    local head = assert(git(root, "rev-parse", "refs/heads/v0.1.0alpha1"):match("^(%x+)"))
+    test.assertErrorMsgContains(
+        "refs/tags/v0.1.0alpha1^{commit}",
+        release.verify_release,
+        root,
+        event_with({}),
+        head
+    )
+end
+
+function M.test_publication_needs_a_changelog()
+    start_prepared()
     os.remove(root .. "/CHANGES.md")
     test.assertErrorMsgContains(
         "CHANGES.md: libtmux has no changelog",
         release.verify_release,
         root,
-        event,
-        head
+        event_with({}),
+        string.rep("0", 40)
     )
-    files.write(root .. "/CHANGES.md", changelog)
+end
+
+function M.test_publication_refuses_noncanonical_events_before_resolving_a_ref()
+    start_prepared()
     local cases = {
-        { event_with({ ref = "refs/heads/master" }), head },
-        { event_with({ repository = { full_name = "someone/fork" } }), head },
-        { event_with({ ref = "refs/tags/v0.1.0" }), head },
-        { event_with({ deleted = true }), head },
-        { event_with({ deleted = json.null }), head },
+        event_with({ ref = "refs/heads/master" }),
+        event_with({ repository = { full_name = "someone/fork" } }),
+        event_with({ ref = "refs/tags/v0.1.0" }),
+        event_with({ deleted = true }),
+        event_with({ deleted = json.null }),
         {
-            {
-                action = "published",
-                repository = { full_name = "libtmux/libtmux-lua" },
-                release = { tag_name = "v0.1.0alpha1" },
-            },
-            head,
+            action = "published",
+            repository = { full_name = "libtmux/libtmux-lua" },
+            release = { tag_name = "v0.1.0alpha1" },
         },
-        { event, string.rep("0", 40) },
     }
-    for index, case in ipairs(cases) do
-        local ok = pcall(release.verify_release, root, case[1], case[2])
-        test.assertFalse(ok, "case " .. index .. " was accepted")
+    for _, event in ipairs(cases) do
+        test.assertErrorMsgContains(
+            "publication requires a canonical version-tag push",
+            release.verify_release,
+            root,
+            event,
+            string.rep("0", 40)
+        )
     end
 end
 
@@ -298,12 +344,12 @@ function M.test_packaging_revision_keeps_the_source_version()
 end
 
 function M.test_a_tagged_release_rockspec_that_would_change_is_refused()
-    start_prepared()
-    commit_all(root, "v0.1.0alpha1")
-    write(root, "rockspecs/libtmux-0.1.0alpha1-1.rockspec", "-- hand edited\n")
-    local ok, failure = prepare(root, "0.1.0alpha1-1")
-    test.assertFalse(ok)
-    test.assertStrContains(tostring(failure), "tagged release rockspec would change")
+    with_release_checkout(function(directory)
+        write(directory, "rockspecs/libtmux-0.1.1-1.rockspec", "-- hand edited\n")
+        local ok, failure = prepare(directory, "0.1.1-1")
+        test.assertFalse(ok)
+        test.assertStrContains(tostring(failure), "tagged release rockspec would change")
+    end)
 end
 
 local function changelog_root()

@@ -142,10 +142,10 @@ gate verifies the installed rockspec and license against the source files. No
 release artifacts are published.
 
 The same gate checks the core release candidate in [release.json](../release.json).
-It packs the committed release rockspec through an isolated local Git source,
-installs the resulting source rock outside the checkout, and runs the pure
-query and live snapshot examples. The public source tag is checked only by
-the publication workflow, after that tag exists.
+It packs the canonical rockspec with the prepared checkout's source, installs
+the resulting source rock outside the checkout, and runs the pure query and
+live snapshot examples. A packaging-only revision uses the existing source
+tag's files. The publication workflow fetches the real public source tag.
 
 Select a specific tmux binary through `LIBTMUX_TEST_TMUX` (`TMUX_BIN` remains
 accepted as a fallback; empty or whitespace-only values count as unset). Run

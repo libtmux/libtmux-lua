@@ -384,12 +384,12 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
     print(("PASS %d complete API programs and import/runtime failure cleanup"):format(ran))
 end
 
---- Whether the checkout's Lua sources or license differ from `tag`.
----@param tag string
+--- Whether the checkout's Lua sources or license differ from a Git tree.
+---@param source string
 ---@param root? string
 ---@return boolean
-function M.drifted_from(tag, root)
-    local argv = { "git", "diff", "--quiet", tag, "--" }
+function M.drifted_from(source, root)
+    local argv = { "git", "diff", "--quiet", source, "--" }
     for _, path in ipairs(M.SOURCE_PATHS) do
         argv[#argv + 1] = path
     end
@@ -400,40 +400,41 @@ local function unzip_entry(artifact, name)
     return run({ "unzip", "-p", artifact, name })
 end
 
---- Packs the committed spec, using an isolated source tree before the public tag exists.
-function M.source_rock(spec, work, rocks, public_tag, opts)
+--- Packs the canonical rockspec with the tagged source or a local release candidate.
+function M.source_rock(spec, work, rocks, public_tag)
     local packing = work .. "/source-rock"
     fs.mkdir_p(packing)
-    local pack_env = {}
-    if not public_tag then
-        local repository = work .. "/source-repository"
+    local spec_name = spec:match("([^/]+)$")
+    local artifact = packing .. "/" .. spec_name:gsub("%.rockspec$", ".src.rock")
+    if public_tag then
+        rocks({ "--tree=" .. packing .. "/tree", "pack", spec }, { cwd = packing })
+    else
+        local repository = packing .. "/libtmux-lua"
         fs.mkdir_p(repository)
-        local candidate = release.candidate(ROOT)
-        local source_version, revision = release.identity(candidate)
-        local source_tag = "v" .. source_version
-        local tagged = shell.run(
-            { "git", "rev-parse", "--verify", "refs/tags/" .. source_tag },
-            { cwd = ROOT }
-        ) == 0
-        -- Once a Lua source file or the license changes after its release tag, the tag can no
-        -- longer stand in for the checkout; the local fixture is packed instead. A release still
-        -- needs the public tag, so the drift cannot be published.
-        local drifted = tagged and M.drifted_from(source_tag)
-        if tagged and not drifted then
+        local source, revision = release.identity(release.candidate(ROOT))
+        if revision > 1 then
+            local source_tag = "refs/tags/v" .. source
+            local code, output = shell.run(
+                { "git", "rev-parse", "--verify", "--quiet", source_tag .. "^{commit}" },
+                { cwd = ROOT }
+            )
+            if code ~= 0 then
+                refuse("fetch the original source tag before checking a packaging revision")
+            end
+            local commit = assert(output:match("^(%x+)"))
+            if M.drifted_from(commit) then
+                refuse(
+                    "a packaging revision ships v"
+                        .. source
+                        .. "'s source, but lua/ or LICENSE differs"
+                )
+            end
             local archive = work .. "/source-tag.tar"
             run(
-                { "git", "archive", "--format=tar", "--output=" .. archive, source_tag },
+                { "git", "archive", "--format=tar", "--output=" .. archive, commit },
                 { cwd = ROOT }
             )
             run({ "tar", "-x", "-C", repository, "-f", archive })
-        elseif revision > 1 then
-            local drift = "a packaging revision ships "
-                .. source_tag
-                .. "'s source, but lua/ or LICENSE differs"
-            refuse(
-                drifted and drift
-                    or "fetch the original source tag before checking a packaging revision"
-            )
         else
             local listing = run(
                 { "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard" },
@@ -446,34 +447,12 @@ function M.source_rock(spec, work, rocks, public_tag, opts)
                 end
             end
         end
-        local git = { cwd = repository, unset = opts.unset }
-        run({ "git", "init", "-q" }, git)
-        run({ "git", "add", "." }, git)
-        run({
-            "git",
-            "-c",
-            "user.name=Release fixture",
-            "-c",
-            "user.email=release@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "Candidate source",
-        }, git)
-        run({ "git", "tag", "v" .. release.identity(candidate) }, git)
-        pack_env = {
-            GIT_CONFIG_NOSYSTEM = "1",
-            GIT_CONFIG_GLOBAL = "/dev/null",
-            GIT_CONFIG_COUNT = "1",
-            GIT_ALLOW_PROTOCOL = "file",
-            GIT_CONFIG_KEY_0 = "url.file://" .. repository .. ".insteadOf",
-            GIT_CONFIG_VALUE_0 = release.REPOSITORY,
-        }
+        -- Match the source rock layout after LuaRocks fetches a Git checkout.
+        os.remove(repository .. "/.gitignore")
+        run({ "cp", spec, packing .. "/" .. spec_name })
+        run({ "zip", "-qr", artifact, spec_name, "libtmux-lua" }, { cwd = packing })
     end
-    rocks({ "--tree=" .. packing .. "/tree", "pack", spec }, { cwd = packing, env = pack_env })
-    local artifact = packing .. "/" .. spec:match("[^/]+$"):gsub("%.rockspec$", ".src.rock")
-    if unzip_entry(artifact, spec:match("[^/]+$")) ~= files.read(spec) then
+    if unzip_entry(artifact, spec_name) ~= files.read(spec) then
         refuse("source rock embeds a different release rockspec")
     end
     local names, expected = {}, {}
@@ -521,7 +500,7 @@ local function check_release(work, rocks, lua, rt, cache, output, public_tag, op
     local spec = ROOT .. "/rockspecs/libtmux-" .. rock_version .. ".rockspec"
     M.inspect_spec(spec, "lua", { lua = true }, lua, with_env(opts, {}), rock_version)
     rocks({ "--tree=" .. work .. "/lint-tree", "lint", spec }, { cwd = work })
-    local artifact = M.source_rock(spec, work, rocks, public_tag, opts)
+    local artifact = M.source_rock(spec, work, rocks, public_tag)
     local prefix = work .. "/installed-release"
     rocks({ "--tree=" .. prefix, "install", "--deps-mode=one", artifact }, { cwd = work })
     if not M.only(M.installed(prefix, rocks), "libtmux") then
