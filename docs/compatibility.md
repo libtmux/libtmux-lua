@@ -117,6 +117,16 @@ Named buffer deletion requires tmux 3.4 or later. The typed API refuses older
 releases because a missing target can delete another buffer; see
 [buffers](buffers.md).
 
+On Ubuntu's tmux `3.4-1ubuntu0.2` with `libutempter`, `Pane:wait_for_text`
+can return `pane_died` with `err.reason == "pane_exited"` before tmux fills in
+`pane_dead_status` or runs the `pane-died` hook. In local trials, status 23
+and the hook sometimes arrived only after another child exited. A source
+build of tmux 3.6 reported both by the time the wait returned.
+[Upstream fix](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5)
+
+If your program needs the exit code, read `dead_status` from a snapshot of
+the retained pane and handle `query.NULL` while the status is absent.
+
 Checks on macOS do not run in CI, so macOS is untested. Checks run locally under
 WSL2 do not replace the Linux CI jobs. The
 [CI workflow](../.github/workflows/ci.yml) runs the Linux unit runtimes, the
