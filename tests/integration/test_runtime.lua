@@ -2,6 +2,8 @@
 local test = require("luaunit")
 local child = require("tests.support.child")
 local fixture = require("tests.support.fixture")
+local sandbox = require("tests.support.sandbox")
+local sandbox_host = require("tests.support.sandbox_host")
 local fs = require("support.fs")
 local repo = require("support.repo")
 local uv = require("support.uv")
@@ -64,6 +66,58 @@ function M.test_neovim_example_starts_its_own_server_and_reports_the_pane_count(
     if not ok then
         error(failure, 0)
     end
+end
+
+function M.test_neovim_quick_start_calculates_the_requested_sum()
+    local binary = fixture.tmux()
+    local version = run({ binary, "-V" })
+    test.assertEquals(version.code, 0, version.stderr)
+    if not fixture.at_least(assert(version.stdout:match("^tmux (%S+)")), 3, 7) then
+        test.skip("the calculator needs tmux 3.7 or newer")
+    end
+
+    local root = fs.mkdtemp(sandbox.PREFIX)
+    local bin = fs.mkdtemp("libtmux-lua-")
+    local ok, failure = pcall(function()
+        assert(uv.fs_symlink(binary, bin .. "/tmux"))
+        local env = nvim_environment({
+            TMPDIR = root,
+            XDG_RUNTIME_DIR = bin,
+            PATH = bin .. ":" .. (os.getenv("PATH") or ""),
+        })
+        env.LUA_PATH, env.TMUX_BIN = nil, nil
+
+        local wait_for_answer = ([[lua local expected = %q
+            local received = vim.wait(650, function()
+                local lines = vim.split(vim.fn.execute("messages"), "\n")
+                return vim.tbl_contains(lines, expected)
+            end)
+            if not received then
+                io.stderr:write("Neovim did not report ", expected, "\n")
+            end
+            vim.cmd(received and "qall!" or "cquit 1")]]):gsub("\n%s*", " ")
+        for _, case in ipairs({
+            { "luafile examples/api/watch_pane.lua", "19 + 23 = 42" },
+            { [[lua assert(loadfile("examples/api/watch_pane.lua"))("7 + 8")]], "7 + 8 = 15" },
+        }) do
+            local result = run({
+                fixture.nvim(),
+                "--headless",
+                "--clean",
+                "--cmd",
+                "set runtimepath^=.",
+                "-c",
+                case[1],
+                "-c",
+                wait_for_answer:format(case[2]),
+            }, env)
+            test.assertEquals(result.code, 0, result.stdout .. result.stderr)
+            test.assertEquals(fs.list(root), {}, "the calculator left its server directory")
+        end
+    end)
+    fs.remove_tree(bin)
+    local released = sandbox_host.release(root, binary)
+    return fixture.settle(ok, failure, #released.leaked == 0, sandbox_host.describe(released, root))
 end
 
 return M
