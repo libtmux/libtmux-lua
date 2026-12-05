@@ -4,8 +4,21 @@ local shell = require("support.shell")
 
 local M = {}
 
---- Environment names a child must not inherit: another interpreter's search paths.
-M.LUA_VARIABLES = { "LUA_PATH", "LUA_CPATH", "LUA_INIT", "LUAROCKS_CONFIG" }
+--- Lua and LuaRocks also consult settings that name the interpreter ABI.
+M.LUA_VARIABLES = {}
+for _, name in ipairs({ "LUA_PATH", "LUA_CPATH", "LUA_INIT", "LUAROCKS_CONFIG" }) do
+    M.LUA_VARIABLES[#M.LUA_VARIABLES + 1] = name
+    for minor = 1, 5 do
+        M.LUA_VARIABLES[#M.LUA_VARIABLES + 1] = name .. "_5_" .. minor
+    end
+end
+
+---@param env table<string, string>
+function M.clear_lua_variables(env)
+    for _, name in ipairs(M.LUA_VARIABLES) do
+        env[name] = nil
+    end
+end
 
 ---@param path string
 ---@return boolean

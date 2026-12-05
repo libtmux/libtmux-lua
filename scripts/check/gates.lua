@@ -39,15 +39,11 @@ end
 function M.clean_environment(env)
     local clean = {}
     for name, value in pairs(env or proc.environment()) do
-        if
-            not sandbox.ambient(name)
-            and name:sub(1, 8) ~= "LUA_PATH"
-            and name:sub(1, 9) ~= "LUA_CPATH"
-            and name:sub(1, 8) ~= "LUA_INIT"
-        then
+        if not sandbox.ambient(name) then
             clean[name] = value
         end
     end
+    runtime.clear_lua_variables(clean)
     return clean
 end
 

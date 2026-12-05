@@ -19,6 +19,8 @@ local DECOYS = {
     LIBTMUX_SOCKET_NAME = "decoy-other",
     LUA_PATH = "/decoy/?.lua",
     LUA_CPATH_5_4 = "/decoy/?.so",
+    LUA_INIT_5_5 = 'error("ambient startup file")',
+    LUAROCKS_CONFIG_5_5 = "/decoy/rocks.lua",
 }
 
 local function names(env)

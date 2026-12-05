@@ -209,4 +209,17 @@ function M.test_a_timeout_kills_the_descendants_of_the_child()
     end
 end
 
+function M.test_interpreter_detection_ignores_versioned_startup_code()
+    local key = "LUA_INIT_5_5"
+    local previous = os.getenv(key)
+    assert(uv.os_setenv(key, 'error("unexpected ambient Lua startup")'))
+    local ok, result = pcall(runtime.identify, os.getenv("LIBTMUX_TEST_LUA") or "lua")
+    if previous then
+        assert(uv.os_setenv(key, previous))
+    else
+        assert(uv.os_unsetenv(key))
+    end
+    test.assertTrue(ok, tostring(result))
+end
+
 return M
