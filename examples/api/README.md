@@ -20,6 +20,9 @@ Run one complete program:
 $ lua examples/api/connect.lua
 ```
 
+The window examples find tmux on `PATH`. Set `TMUX_BIN` to an absolute path
+to select a different build.
+
 | Program | Task | Expected output |
 | --- | --- | --- |
 | [start_server.lua](start_server.lua) | Start a private server, use it and stop it | `sessions: 0, then 1` |
@@ -28,6 +31,9 @@ $ lua examples/api/connect.lua
 | [snapshot.lua](snapshot.lua) | List sessions, windows, and panes | Two of each |
 | [new_session.lua](new_session.lua) | Create a session | `session: demo` |
 | [new_window.lua](new_window.lua) | Create a window in that session | `window: logs` |
+| [navigate.lua](navigate.lua) | Follow a session's window link to a pane | `work / editor / pane 0` |
+| [move_window.lua](move_window.lua) | Move a window to another session | `logs moved to ops:5` |
+| [set_layout.lua](set_layout.lua) | Stack two panes vertically | `panes stacked vertically` |
 | [resize.lua](resize.lua) | Resize a window and a pane | `window 100x30, pane 30 wide` |
 | [refresh.lua](refresh.lua) | Read a window again after renaming it | `editor build` |
 | [query.lua](query.lua) | Select sessions by name | `matched: demo` |
