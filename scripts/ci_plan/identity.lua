@@ -56,7 +56,11 @@ function M.report(commands, out, runner)
         end
         out:write(result.stdout, result.stderr)
         if result.timed_out then
-            return false, argv[1] .. " ran past " .. M.TIMEOUT .. " seconds"
+            local failure = argv[1] .. " ran past " .. M.TIMEOUT .. " seconds"
+            if result.cleanup_error then
+                failure = failure .. "\n" .. result.cleanup_error
+            end
+            return false, failure
         elseif result.code ~= 0 then
             return false, ("%s exited with status %d"):format(argv[1], result.code)
         end

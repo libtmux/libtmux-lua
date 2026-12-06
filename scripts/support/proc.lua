@@ -1,4 +1,5 @@
 -- Run a program to completion on luv: no shell, an explicit environment, bounded time.
+local process_group = require("support.process_group")
 local uv = require("support.uv")
 
 local M = {}
@@ -49,7 +50,7 @@ end
 ---@field cwd? string
 ---@field env? table<string, string> Replaces the whole environment. Defaults to this process's.
 ---@field stdin? string Written to the child's standard input, which is then closed.
----@field timeout? number Seconds before the child and its descendants are killed.
+---@field timeout? number Seconds to run the child and drain its pipes.
 ---@field inherit? boolean Give the child this process's standard streams instead of capturing them.
 ---@field output? fun(chunk: string) Consume merged stdout and stderr as they arrive.
 
@@ -59,6 +60,7 @@ end
 ---@field stdout string
 ---@field stderr string
 ---@field timed_out boolean
+---@field cleanup_error? string Why group cleanup could not be confirmed or requested.
 
 --- Runs argv, waits, and returns its exit code, signal and captured output.
 ---@param argv string[]
@@ -81,8 +83,21 @@ function M.run(argv, opts)
         stdio = { input or 0, output_fd or out, output_fd or err }
     end
     local open = 0
+    local timer
     local function closed()
         open = open - 1
+        -- Keep the deadline until the process and its streams close.
+        if timer and open == 1 then
+            timer:stop()
+            timer:close(closed)
+            timer = nil
+        end
+    end
+    local function close_input()
+        if input then
+            input:close(closed)
+            input = nil
+        end
     end
     local chunks = { stdout = {}, stderr = {} }
     local reading = {}
@@ -110,7 +125,7 @@ function M.run(argv, opts)
         end)
     end
     local handle, started
-    local timer
+    local exited = false
     open = open + 1
     handle, started = uv.spawn(argv[1], {
         args = { unpack(argv, 2) },
@@ -121,13 +136,9 @@ function M.run(argv, opts)
         -- this process's own streams stays in its session, for programs that need the terminal.
         detached = opts.timeout ~= nil and not opts.inherit,
     }, function(code, signal)
+        exited = true
         result.code, result.signal = code, signal
         handle:close(closed)
-        if timer then
-            timer:stop()
-            timer:close(closed)
-            timer = nil
-        end
     end)
     if output_fd then
         uv.fs_close(output_fd)
@@ -138,6 +149,8 @@ function M.run(argv, opts)
         end
         error("cannot start " .. argv[1] .. ": " .. tostring(started), 0)
     end
+    local group = opts.timeout ~= nil and not opts.inherit and process_group.open(started) or nil
+    local group_error
     if out then
         collect(out, "stdout")
     end
@@ -147,9 +160,9 @@ function M.run(argv, opts)
     if input then
         open = open + 1
         input:write(opts.stdin, function()
-            input:shutdown(function()
-                input:close(closed)
-            end)
+            if input then
+                input:shutdown(close_input)
+            end
         end)
     end
     if opts.timeout then
@@ -157,11 +170,15 @@ function M.run(argv, opts)
         open = open + 1
         timer:start(opts.timeout * 1000, 0, function()
             result.timed_out = true
-            if opts.inherit or not uv.kill(-started, "sigkill") then
+            local killed_group
+            if group then
+                killed_group, group_error = group:kill(not exited)
+            end
+            if not killed_group and not exited then
                 handle:kill("sigkill")
             end
-            -- A descendant that left the group would still hold the output open; the call has
-            -- waited its time, so stop reading.
+            -- A descendant outside the group can still hold a pipe open.
+            close_input()
             release(out)
             release(err)
         end)
@@ -171,6 +188,10 @@ function M.run(argv, opts)
     while open > 0 do
         uv.run("once")
     end
+    if group then
+        group:close()
+    end
+    result.cleanup_error = group_error
     result.stdout = table.concat(chunks.stdout)
     result.stderr = table.concat(chunks.stderr)
     return result
