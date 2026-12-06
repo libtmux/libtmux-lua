@@ -32,7 +32,13 @@ that already runs. The tested programs are
 | `config` | `/dev/null` | Absolute configuration file; the default loads none |
 | `root` | system temporary directory | Absolute directory that holds the private one |
 | `environment` | none | `NAME = value` entries for the daemon and its panes |
-| `timeout` | 5000 | Milliseconds that starting and stopping each wait for tmux |
+| `timeout` | 5000 | Milliseconds for the launch command and each stop attempt |
+
+After launch, the runtime gives tmux a separate 750 ms to report the daemon's
+identity. Increasing `timeout` leaves that check at 750 ms. If it expires,
+`start_server` returns `uncertain_generation` with
+`err.cause.code == "deadline_exceeded"`. A failed launch command instead
+returns `start_failed` with its cause.
 
 - The server lives in a new `libtmux-XXXXXX` directory under `root`, with its
   socket `tmux.sock` inside. The directory is private to the caller.
