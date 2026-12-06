@@ -7,6 +7,10 @@ local execution = require("libtmux._internal.execution")
 local process = require("libtmux._internal.process")
 local M = {}
 local MAX_BYTES = 1048576
+-- The default printer puts named keys in headings without escaping them.
+local KEYED_ROWS = "#{option_name}\t#{option_is_parent}\t"
+    .. "#{?option_has_array_key,#{q/a:option_array_key},}\t"
+    .. "#{?option_has_value,=#{?option_is_string,#{q/a:option_value},#{option_value}},}"
 
 local function failure(code, message, effect)
     return errors.new(code, message, { operation = "settings", effect = effect or "not_sent" })
@@ -22,6 +26,52 @@ end
 
 local function integer(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
+end
+
+local function decimal(text)
+    return text:match("^[0-9]+$") ~= nil
+end
+
+local function valid_index(index, named_keys)
+    if type(index) == "string" then
+        return named_keys
+            and index ~= ""
+            and #index <= MAX_BYTES
+            and not index:find("]", 1, true)
+            and not index:find("\000", 1, true)
+            and not decimal(index)
+    end
+    return integer(index, 0, named_keys and 4294967295 or 2147483647)
+end
+
+local function index_before(left, right)
+    if type(left) == "number" then
+        return type(right) == "string" or left < right
+    elseif type(right) == "number" then
+        return false
+    end
+    -- tmux uses strcmp; Lua's string comparison can depend on the host locale.
+    for offset = 1, math.min(#left, #right) do
+        local a, b = left:byte(offset), right:byte(offset)
+        if a ~= b then
+            return a < b
+        end
+    end
+    return #left < #right
+end
+
+local function indexed_name(name, index)
+    if index == nil then
+        return name
+    end
+    local key
+    if type(index) == "number" then
+        key = index == 0 and "0" or string.format("%.0f", index)
+    else
+        -- tmux format-expands the setting name and preserves hash runs before '['.
+        key = index:gsub("#", "##"):gsub("#%[", "##{l:[}")
+    end
+    return name .. "[" .. key .. "]"
 end
 
 local function bytes(value)
@@ -94,13 +144,16 @@ local function string_value(def, value)
     return value
 end
 
-local function argv(verb, resolved, name, flag)
+local function argv(verb, resolved, name, flag, format)
     local result = { verb }
     for _, value in ipairs(resolved.flags) do
         result[#result + 1] = value
     end
     if flag then
         result[#result + 1] = flag
+    end
+    if format then
+        result[#result + 1], result[#result + 2] = "-F", format
     end
     result[#result + 1] = "--"
     if name then
@@ -166,23 +219,24 @@ local function prepare(state, owned, family, kind, name, value, options)
             end
         end
     end
+    local named_keys = state.version == "3.8" or state.version == "next-3.9"
     local index = options.index
-    if index ~= nil and (not def.array or not integer(index, 0, 2147483647)) then
-        fail("invalid_index", "array index must be an integer from 0 to 2147483647")
+    if index ~= nil and (not def.array or not valid_index(index, named_keys)) then
+        fail("invalid_index", "expected an array index supported by this tmux release")
     end
-    local selected = index and (name .. "[" .. string.format("%.0f", index) .. "]") or name
     local commands = {}
     local verb = family == "hook" and "set-hook" or "set-option"
     if read then
-        commands[1] = argv("show-options", resolved, name, family == "hook" and "-H" or nil)
+        local format = named_keys and KEYED_ROWS or nil
+        commands[1] = argv("show-options", resolved, name, family == "hook" and "-H" or nil, format)
         if inherit then
-            commands[2] = argv("show-options", resolved, name, "-A")
+            commands[2] = argv("show-options", resolved, name, "-A", format)
             if family == "hook" then
                 table.insert(commands[2], 2, "-H")
             end
         end
     elseif kind == "unset" then
-        commands[1] = argv(verb, resolved, selected, "-u")
+        commands[1] = argv(verb, resolved, indexed_name(name, index), "-u")
     elseif kind == "run" then
         commands[1] = { "set-hook", "-R", "-t", resolved.target.id, "--", name }
     elseif kind == "set" then
@@ -222,6 +276,7 @@ local function prepare(state, owned, family, kind, name, value, options)
             clear[#clear + 1] = ""
             commands[1] = clear
             local seen, prepared = {}, {}
+            local key_bytes = 0
             for position = 1, count do
                 local entry = rawget(entries, position)
                 if not plain(entry) then
@@ -233,18 +288,23 @@ local function prepare(state, owned, family, kind, name, value, options)
                     end
                 end
                 local slot = entry.index
-                if not integer(slot, 0, 2147483647) or seen[slot] then
+                if not valid_index(slot, named_keys) or seen[slot] then
                     fail("invalid_index", "array entries need distinct bounded indices")
+                end
+                if type(slot) == "string" then
+                    key_bytes = key_bytes + #slot
+                    if key_bytes > MAX_BYTES then
+                        fail("invalid_value", "settings input exceeds one MiB")
+                    end
                 end
                 seen[slot] = true
                 prepared[#prepared + 1] = { index = slot, value = string_value(def, entry.value) }
             end
             table.sort(prepared, function(left, right)
-                return left.index < right.index
+                return index_before(left.index, right.index)
             end)
             for _, entry in ipairs(prepared) do
-                local slot = entry.index
-                local item = argv(verb, resolved, name .. "[" .. string.format("%.0f", slot) .. "]")
+                local item = argv(verb, resolved, indexed_name(name, entry.index))
                 item[#item + 1] = entry.value
                 commands[#commands + 1] = item
             end
@@ -255,7 +315,8 @@ local function prepare(state, owned, family, kind, name, value, options)
             encoded = string_value(def, value)
         end
         if encoded then
-            local item = argv(verb, resolved, selected, options.append and "-a" or nil)
+            local item =
+                argv(verb, resolved, indexed_name(name, index), options.append and "-a" or nil)
             item[#item + 1] = encoded
             commands[1] = item
         end
@@ -299,6 +360,7 @@ local function prepare(state, owned, family, kind, name, value, options)
         kind = kind,
         name = name,
         index = index,
+        named_keys = named_keys,
         inherit = inherit,
         version = state.version,
     }
@@ -337,6 +399,33 @@ local function decode_value(def, text, version)
         failure("invalid_frame", "native option value does not match its catalog type", "completed")
 end
 
+local function read_row(plan, line)
+    if not plan.named_keys then
+        local heading, text = line:match("^([^ ]+) (.*)$")
+        heading = heading or line
+        local parent = heading:sub(-1) == "*"
+        if parent then
+            heading = heading:sub(1, -2)
+        end
+        local name, digits = heading:match("^(.-)%[(%d+)%]$")
+        return name or heading, digits and tonumber(digits), parent, text
+    end
+
+    local name, parent, key, text = line:match("^([^\t]+)\t([01])\t([^\t]*)\t(.*)$")
+    if not name or (text ~= "" and text:sub(1, 1) ~= "=") then
+        return nil
+    end
+    local index
+    if key ~= "" then
+        local value, err = codec.decode_string(key, plan.version)
+        if value == nil then
+            return nil, nil, nil, nil, err
+        end
+        index = decimal(value) and tonumber(value) or value
+    end
+    return name, index, parent == "1", text ~= "" and text:sub(2) or nil
+end
+
 local function parse(plan, output, inherited)
     if #output > MAX_BYTES or (output ~= "" and output:sub(-1) ~= "\n") then
         return nil,
@@ -348,16 +437,11 @@ local function parse(plan, output, inherited)
         if rows > 4096 then
             return nil, failure("output_limit", "option listing exceeds 4096 rows", "completed")
         end
-        local heading, text = line:match("^([^ ]+) (.*)$")
-        if not heading then
-            heading = line
+        local name, index, parent, text, frame_error = read_row(plan, line)
+        if not name then
+            return nil,
+                frame_error or failure("invalid_frame", "invalid option listing row", "completed")
         end
-        local parent = heading:sub(-1) == "*"
-        if parent then
-            heading = heading:sub(1, -2)
-        end
-        local name, digits = heading:match("^(.-)%[(%d+)%]$")
-        name = name or heading
         local def, definition_error = definition(plan.version, name, plan.family)
         -- show-options -H includes ordinary options; show-hooks lacks -A on the floor.
         if not def then
@@ -376,9 +460,8 @@ local function parse(plan, output, inherited)
                 return nil,
                     failure("invalid_frame", "option result has an unexpected name", "completed")
             end
-            local index = digits and tonumber(digits)
             if
-                (index and (not def.array or not integer(index, 0, 2147483647)))
+                (index and (not def.array or not valid_index(index, plan.named_keys)))
                 or (not def.array and text == nil)
             then
                 return nil,
@@ -417,7 +500,10 @@ local function parse(plan, output, inherited)
                     return nil, err
                 end
                 if def.array then
-                    if not index or (entry.last_index and index <= entry.last_index) then
+                    if
+                        not index
+                        or (entry.last_index and not index_before(entry.last_index, index))
+                    then
                         return nil,
                             failure(
                                 "invalid_frame",
@@ -639,12 +725,14 @@ end
 ---@field commands? string[][] Exactly one of commands or source.
 ---@field source? string Explicit tmux program text; never Lua code.
 
+---@alias libtmux.SettingIndex integer|string Zero-based index or a named key on tmux 3.8+.
+
 ---@class libtmux.OptionEntry
----@field index integer Zero-based native array index.
+---@field index libtmux.SettingIndex
 ---@field value string|number|boolean
 
 ---@class libtmux.OptionArrayInput
----@field entries {index:integer,value:string|number|boolean|libtmux.HookProgram}[]
+---@field entries {index:libtmux.SettingIndex,value:string|number|boolean|libtmux.HookProgram}[]
 
 ---@alias libtmux.OptionInput string|number|boolean|libtmux.HookProgram|libtmux.OptionArrayInput
 
@@ -658,10 +746,10 @@ end
 ---@field inherit? boolean Read fallback values; defaults to true.
 
 ---@class libtmux.SettingGetOptions: libtmux.SettingListOptions
----@field index? integer Array slot; reads still inspect the whole array.
+---@field index? libtmux.SettingIndex Array slot; reads still inspect the whole array.
 
 ---@class libtmux.SettingUnsetOptions: libtmux.SettingOptions
----@field index? integer Array slot.
+---@field index? libtmux.SettingIndex Array slot.
 
 ---@class libtmux.SettingSetOptions: libtmux.SettingUnsetOptions
 ---@field append? boolean String concatenation or unindexed built-in hook append.
@@ -688,6 +776,6 @@ end
 ---@field present boolean
 ---@field inherited boolean
 ---@field source? string Stored program for a custom hook.
----@field entries? {index:integer,source:string}[] Canonical built-in hook programs.
+---@field entries? {index:libtmux.SettingIndex,source:string}[] Canonical built-in hook programs.
 
 return M

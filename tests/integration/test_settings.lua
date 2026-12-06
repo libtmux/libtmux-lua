@@ -5,6 +5,12 @@ local M = {}
 
 local function run_case(mode, host)
     fixture.with({ env = { LC_ALL = "C", LANG = "C" } }, function(f)
+        if mode == "array_keys" and fixture.at_least(f:version(), 3, 8) then
+            f:out("set-option", "-g", "status-format", "first")
+            f:out("set-option", "-g", "status-format[qa]", "named")
+            f:out("set-option", "-g", "status-format[qa label]", "spaced")
+            f:out("set-hook", "-g", "session-renamed[qa label]", "display-message -p inherited")
+        end
         local result = f:program(host, "settings", {
             TMUX_DAEMON_VERSION = f:version(),
             LIBTMUX_SETTINGS_CASE = mode,
@@ -21,6 +27,7 @@ local cases = {
     scalar_scopes = "scalar_scope_inheritance_and_false",
     colours = "colour_values_and_inheritance",
     arrays = "sparse_arrays_indexed_append_empty_and_unset",
+    array_keys = "named_array_keys_and_numeric_neighbors",
     hook_storage = "hook_storage_canonical_reads_and_inheritance",
     hook_execution = "literal_and_custom_hook_execution",
 }
