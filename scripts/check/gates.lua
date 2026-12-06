@@ -453,6 +453,12 @@ local function mid_steps(ctx)
     return steps
 end
 
+local function append_steps(dst, src)
+    for _, step in ipairs(src) do
+        dst[#dst + 1] = step
+    end
+end
+
 --- The steps of one gate, in order. `mid` and `outer` are the other gates in sequence.
 ---@param gate string
 ---@param options check.Options
@@ -463,11 +469,9 @@ function M.steps(gate, options)
         return mid_steps(ctx)
     elseif gate == "docs-static" then
         local steps = { { argv = { M.tool("actionlint") }, timeout = 5 } }
-        for _, plan in ipairs({ format_steps, docs_steps, generated_steps }) do
-            for _, step in ipairs(plan(ctx)) do
-                steps[#steps + 1] = step
-            end
-        end
+        append_steps(steps, format_steps())
+        append_steps(steps, docs_steps())
+        append_steps(steps, generated_steps(ctx))
         return steps
     elseif gate == "floor" then
         local steps = {}
