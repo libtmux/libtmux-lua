@@ -142,6 +142,12 @@ Waiting:
   Cancelling a tmux client cannot prove that accepted daemon work stopped.
   Cleanup failures stay visible even after a result settled.
 
+A blocking tmux command holds a process slot until its client exits. If
+one task runs `wait-for channel` and another sends `wait-for -S channel`
+through the same runtime, allow at least one free slot for the sender.
+With `max_active = 1`, the sender queues behind its own waiter. Give the
+waiter a deadline so both tasks can finish if the signal never arrives.
+
 | Limit | Default |
 | --- | ---: |
 | `max_active` | 16 |
