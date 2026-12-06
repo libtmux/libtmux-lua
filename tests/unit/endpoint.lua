@@ -256,6 +256,42 @@ function M.test_libtmux_socket_is_a_name_passed_as_L_and_pins_nothing()
     t.assertEquals(f.uv.calls, {})
 end
 
+function M.test_capability_evidence_checks_the_pinned_socket_without_a_tmux_client()
+    local f = fixture()
+    f:start(function(rt)
+        local bound = assert(endpoints
+            .bind(rt, {
+                binary = "/tmux",
+                socket = "/owned/tmux.sock",
+            }, environment({}))
+            :await())
+        f.uv.calls = {}
+        t.assertEquals(assert(bound:_checked_evidence()).version, "3.7c")
+        t.assertEquals(f.uv.calls, { "lstat", "lstat" })
+        t.assertEquals(#f.uv.spawned, 1)
+
+        f.uv.files["/owned/tmux.sock"] = { type = "socket", dev = 1, ino = 11 }
+        local evidence, err = bound:_checked_evidence()
+        t.assertNil(evidence)
+        t.assertEquals(assert(err).code, "stale_generation")
+        t.assertEquals(#f.uv.spawned, 1)
+        assert(bound:close():await())
+    end)
+end
+
+function M.test_capability_evidence_for_a_named_socket_comes_from_binding()
+    local f = fixture()
+    f:start(function(rt)
+        local getenv = environment({ LIBTMUX_SOCKET = "work" })
+        local bound = assert(endpoints.bind(rt, { binary = "/tmux" }, getenv):await())
+        f.uv.daemon_version = "3.8"
+        t.assertEquals(assert(bound:_checked_evidence()).version, "3.7c")
+        t.assertEquals(#f.uv.spawned, 1)
+        t.assertEquals(f.uv.calls, {})
+        assert(bound:close():await())
+    end)
+end
+
 function M.test_the_path_wins_when_both_variables_are_set()
     local f = fixture()
     f:start(function(rt)

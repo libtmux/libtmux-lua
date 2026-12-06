@@ -84,6 +84,8 @@ Notable changes to `libtmux`.
   and return types.
 - Docs: the Lua API export uses original source lines and records SHA-256
   digests for its Lua inputs. (#113)
+- Runtime: `Server:capabilities()` reports feature support and workarounds
+  for the daemon release checked when connecting. (#104)
 
 ## 0.1.1-1 (2026-11-01)
 

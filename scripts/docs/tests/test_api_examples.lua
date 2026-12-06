@@ -24,7 +24,9 @@ for symbol in
     libtmux.WindowLink:move libtmux.Window:layout
     libtmux.Server:start_program libtmux.Server:run_program
     libtmux.Program:send_text libtmux.Program:send_keys libtmux.Program:wait
-    libtmux.Program:reference libtmux.Program:stop libtmux.Program:screen]]):gmatch("%S+")
+    libtmux.Program:reference libtmux.Program:stop libtmux.Program:screen
+    libtmux.Server:capabilities libtmux.CapabilityReport.features
+    libtmux.CapabilityStatus.supported]]):gmatch("%S+")
 do
     TARGETS[symbol] = true
 end
@@ -73,7 +75,7 @@ end
 
 function M.test_complete_programs_cover_their_existing_targets()
     local loaded = api.load_examples(repo.root, TARGETS)
-    test.assertEquals(#loaded.examples, 22)
+    test.assertEquals(#loaded.examples, 23)
     local seen = {}
     for _, example in ipairs(loaded.examples) do
         for _, symbol in ipairs(example.symbols) do
