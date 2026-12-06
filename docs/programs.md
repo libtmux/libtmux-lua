@@ -1,0 +1,139 @@
+# Run a terminal program
+
+Use `Server:run_program(argv, options)` when you want the application's exit
+status and final terminal output. Use `Server:start_program(argv, options)`
+when you also need to send input or sample the screen while the program runs.
+Both calls return Requests. The start Request resolves to a Program after
+the executable launches in its own tmux session.
+
+The [complete Program example](../examples/api/owned_program.lua) reads a
+calculator's answer and exit status, stops a second interactive program,
+and checks cleanup after a run deadline.
+
+Install the source build of the library and `luv` using the
+[API examples setup](../examples/api/README.md). The published `0.1.1-1` rock
+predates this API.
+
+```console
+$ lua examples/api/owned_program.lua
+```
+
+The same example uses the
+[`libtmux.runtime.nvim` adapter](runtime.md) in Neovim.
+
+```console
+$ nvim --headless -u NONE -i NONE -l examples/api/owned_program.lua
+```
+
+The example waits for the application's reply, then awaits `program:stop()`
+for its signal, terminal output and cleanup result. It prints
+`received: [draft] (signal 15, pane closed)` and reads the saved final screen
+with `program:screen()`.
+
+## Launch and input
+
+- Pass a literal argv array. The executable may be a single item, and empty
+  later arguments and shell metacharacters are preserved. To interpret
+  shell source, pass that shell and its source explicitly as argv.
+- `cwd` must be an absolute directory. `environment` adds literal strings
+  to the launched application's inherited terminal environment.
+  The launcher receives its own configuration. The internal names
+  `LIBTMUX_LUA_PROGRAM_TOKEN` and `LIBTMUX_LUA_PROGRAM_CPATH` are reserved.
+- `width` and `height` default to 80 by 24. The requested area may contain
+  up to 1,048,576 terminal cells. The argv and environment limits are the
+  same as for [session creation](creation.md#errors-and-limits).
+- `startup_timeout` defaults to 1,000 ms. With `start_program`, `timeout`
+  also selects the startup limit when `startup_timeout` is omitted. With
+  `run_program`, `timeout` bounds the entire run, including startup.
+- `program:send_text(text)` sends literal text and
+  `program:send_keys({ "Enter" })` sends named keys. Both take optional timing
+  as the last argument. `program:reference()` copies the three tmux IDs and
+  exposes the launch's `cleanup_scope` while it runs.
+
+The launch is pinned to the connected tmux generation. The
+[`owned-program` capability](../capabilities.json) describes the minimum
+daemon release and native commands. Below tmux 3.3a or with an unsupported
+daemon version, connection or launch refuses before the application starts.
+
+The tmux server and Lua host must run as the same user and see the same
+installation and local socket directory. Standalone Lua launches the
+supervisor with its own Lua executable and `luv`. Neovim launches a dedicated
+headless Neovim using its embedded libuv. If needed, pass `lua` with an
+absolute path to a standalone Lua executable that can load `luv`.
+The supervisor path stays tied to the loaded library. Standalone Lua
+resolves relative native-module templates from the runtime's starting
+directory, including when the application uses a different `cwd`.
+
+## Wait, stop and recover
+
+`program:wait({ timeout = 25 })` can return `deadline_exceeded` with the
+program still running. Cancelling that Request detaches that wait. Another
+wait can collect the result. Use `deadline` for an absolute monotonic time
+in milliseconds. When both bounds are present, the earlier one applies.
+Requests follow the [runtime's settlement and retirement
+rules](runtime.md#cancellation-and-limits).
+
+`program:stop()` requests termination and returns the same ProgramResult as
+`wait()`. Its default wait is 3,200 ms. Cancelling an owning `run_program`
+Request also requests termination. The Request can settle with
+`cancelled` while cleanup proceeds. After it retires, the error can carry
+`partial.result`, `cleanup_error` and a recoverable `program` handle or
+`program_name`. A run that reaches its timeout joins the bounded cleanup
+before returning `deadline_exceeded`.
+
+If the runtime closes while `start_program` or `run_program` is starting
+an application, check the Request's error after it retires.
+`cleanup_error` and `program_name` identify a tmux session whose removal
+the runtime could not confirm. The session may already have closed.
+
+Closing a Server handle stops its Programs. The runtime also owns the
+native supervisor connection and closes it at scope exit. The supervisor
+then terminates and reaps the directly spawned application. A verified
+Linux subreaper with pidfds also terminates and reaps adopted descendants.
+`cleanup.scope` reports `direct` or `tree` for the launch. Descendants on a
+`direct` host can outlive the application. Loss of the supervisor can leave
+status or process cleanup unconfirmed.
+
+Pass `require_tree = true` to either launch call when you depend on orphan
+cleanup. The application starts only after the supervisor verifies that
+scope. Otherwise the call returns `unsupported` and closes any temporary
+pane it used for qualification.
+
+On Linux, a PUC Lua application can request tree cleanup by passing
+`{ lua = "/path/to/luajit", require_tree = true }`. Use the absolute path to
+a LuaJIT executable that can load its own `luv`.
+
+`cleanup.pane_closed` confirms that the original pane disappeared from the
+pinned daemon. On external replacement, input is refused and the
+replacement pane stays available. A cleanup failure can include a
+`program_name` to inspect on the same daemon. Confirm the ownership of a
+remaining session before removing it.
+
+## Read the status and output
+
+The result's `kind` is `exit`, `signal` or `unknown`. An exit has
+`exit_code`, a signal has a numeric `signal`, and an unconfirmed status can
+carry an `error`. A nonzero exit code still returns a ProgramResult.
+
+If someone closes the program's session or stops its server while it is
+running, a confirmed status can arrive with `output.complete = false` and
+a `screen_error`. When the server stops, `cleanup.pane_closed` can be
+`false` with `cleanup_error.code = "stale_generation"`. The saved exit
+status or signal is still valid. The cleanup error describes pane
+verification against the old daemon.
+
+- `output.bytes` is the retained PTY byte prefix from `tmux_pipe_pane`.
+  It preserves CR, NUL and escape sequences. It includes merged stdout,
+  stderr and terminal input echo. `output.complete` requires the supervisor's
+  end marker and zero dropped bytes. `dropped_bytes` counts discarded bytes
+  received before the marker. An interrupted stream can report `output.error`
+  with no count for the bytes it never received.
+- `screen.bytes` is the rendered viewport from `tmux_capture_pane` with
+  `rows` and `columns`. It excludes scrollback and uses newline-separated
+  visible rows. `screen.final` records capture after the end marker.
+  `program:screen()` uses that saved sample after completion. Capture failure
+  is reported in `screen_error`.
+- Both representations use the `max_output_bytes` cap, which defaults to
+  1 MiB and accepts integers through 16 MiB. Each has a `truncated` flag.
+  A byte prefix can end in the middle of UTF-8 text. Runtime byte limits
+  also apply to buffered output and delivery.

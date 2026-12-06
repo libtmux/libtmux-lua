@@ -348,6 +348,9 @@ editor build
 
 ## Create sessions, windows and panes
 
+The [terminal program guide](docs/programs.md) shows how to run a job, send
+input and collect its exit status and final screen after its pane closes.
+
 ### [`Session:new_window`][ref-session-new-window]: add a window
 
 [`Session:new_window`][ref-session-new-window] adds a window to a session,

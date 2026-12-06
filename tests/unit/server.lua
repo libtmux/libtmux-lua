@@ -6,7 +6,7 @@ local identity = require("libtmux._internal.identity")
 local fields = require("libtmux._internal.fields")
 local M = {}
 
-local function fixture(body, limits)
+local function fixture(body, limits, expected_root_error)
     local driver = drivers.new()
     local rt = runtimes.new(driver, limits or { max_active = 1 })
     local state = { calls = {}, binds = 0 }
@@ -116,7 +116,11 @@ local function fixture(body, limits)
         driver:drain()
         t.assertTrue(root:is_retired())
         local _, failure = root:result()
-        t.assertNil(failure)
+        if expected_root_error then
+            t.assertEquals(failure and failure.code, expected_root_error)
+        else
+            t.assertNil(failure)
+        end
     end)
     rawset(endpoints, "bind", original)
     if not ok then
@@ -127,6 +131,62 @@ end
 local function connect(rt)
     t.assertEquals(type(rt.connect), "function", "public connection is missing")
     return assert(rt:connect({ binary = "/bin/tmux", socket_path = "/owned/socket" }):await())
+end
+
+function M.test_runtime_close_reports_which_program_session_may_still_exist()
+    local channel = require("libtmux._internal.program_channel")
+    local original = channel.open
+    for _, method in ipairs({ "start_program", "run_program" }) do
+        for _, connected in ipairs({ false, true }) do
+            local request
+            local dispatched = false
+            rawset(channel, "open", function(rt)
+                return {
+                    token = "example",
+                    fence_token = "fence",
+                    status_path = "/test/status",
+                    pid = connected and 123 or nil,
+                    _notify = function() end,
+                    lease = assert(rt:_resource(function(done)
+                        done()
+                    end)),
+                }
+            end)
+            local ok, cause = pcall(fixture, function(rt, state)
+                rt._driver.uv = {
+                    cwd = function()
+                        return assert(os.getenv("PWD"))
+                    end,
+                    exepath = function()
+                        return "/test/lua"
+                    end,
+                    new_pipe = error,
+                    random = error,
+                    fs_realpath = function(path, done)
+                        done(nil, path)
+                        return true
+                    end,
+                }
+                local server = connect(rt)
+                state.before = function(_, argv)
+                    t.assertEquals(argv[1], "new-session")
+                    dispatched = true
+                    rt:close()
+                end
+                request = server[method](server, { "fixture" })
+                request:await()
+            end, nil, "cancelled")
+            rawset(channel, "open", original)
+            assert(ok, cause)
+            t.assertTrue(dispatched)
+            t.assertTrue(request:is_retired())
+            local _, err = request:result()
+            t.assertEquals(err.code, "cancelled")
+            t.assertEquals(err.effect, "unknown")
+            t.assertEquals(err.cleanup_error and err.cleanup_error.code, "cleanup_failed")
+            t.assertEquals(err.program_name, "libtmux-program-example")
+        end
+    end
 end
 
 function M.test_public_batch_can_register_its_only_completion_slot()

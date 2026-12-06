@@ -63,6 +63,9 @@ Notable changes to `libtmux`.
   callers to open a fresh watch on the live observation. (#148)
 - `Observation:watch_pane_lines` reads complete lines with an optional reply
   prefix and a single deadline across intervening output.
+- Await `Server:run_program(argv)` for a program’s exit code or signal, terminal
+  output and final tmux screen. Await `Server:start_program(argv)` to send text
+  or keys to its pane before waiting for it to finish. (#107)
 
 ## 0.1.1-1 (2026-11-01)
 

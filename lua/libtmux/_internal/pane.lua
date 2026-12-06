@@ -211,7 +211,7 @@ local function current(state, owned, kind)
     return ref
 end
 
-local function prepare(state, ref, kind, data, options, inspect)
+function M.prepare(state, ref, kind, data, options, inspect)
     local function invalid(message, code)
         error(failure(code or "invalid_options", message, kind), 0)
     end
@@ -525,7 +525,7 @@ function M.run(state, owned, kind, data, options, inspect)
     local ref, validation_error = current(state, owned, kind)
     local plan
     if ref then
-        local ok, value = pcall(prepare, state, ref, kind, data, options, inspect)
+        local ok, value = pcall(M.prepare, state, ref, kind, data, options, inspect)
         if ok then
             plan = value
         else

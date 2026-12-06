@@ -20,7 +20,10 @@ for symbol in
     libtmux.Runtime:with_server libtmux.OwnedServer.server libtmux.OwnedServer.socket_path
     libtmux.OwnedServer:stop libtmux.SnapshotSession.window_links
     libtmux.SnapshotWindowLink.window libtmux.SnapshotWindow.panes
-    libtmux.WindowLink:move libtmux.Window:layout]]):gmatch("%S+")
+    libtmux.WindowLink:move libtmux.Window:layout
+    libtmux.Server:start_program libtmux.Server:run_program
+    libtmux.Program:send_text libtmux.Program:send_keys libtmux.Program:wait
+    libtmux.Program:reference libtmux.Program:stop libtmux.Program:screen]]):gmatch("%S+")
 do
     TARGETS[symbol] = true
 end
@@ -69,7 +72,7 @@ end
 
 function M.test_complete_programs_cover_their_existing_targets()
     local loaded = api.load_examples(repo.root, TARGETS)
-    test.assertEquals(#loaded.examples, 21)
+    test.assertEquals(#loaded.examples, 22)
     local seen = {}
     for _, example in ipairs(loaded.examples) do
         for _, symbol in ipairs(example.symbols) do
@@ -78,11 +81,9 @@ function M.test_complete_programs_cover_their_existing_targets()
         local source = files.read(repo.root .. "/" .. example.file)
         test.assertStrContains(source, 'require("libtmux.runtime.luv")')
         -- Each program starts its own server and ends it, or hands it to the scoped form.
-        test.assertStrContains(
-            source,
-            example.id == "with_server" and "with_server" or "start_server"
-        )
-        if example.id ~= "with_server" then
+        local scoped = example.id == "with_server" or example.id == "owned_program"
+        test.assertStrContains(source, scoped and ":with_server(" or ":start_server(")
+        if not scoped then
             test.assertStrContains(source, "owned:stop():await()")
         end
         test.assertNil(source:find('require("tests.', 1, true))

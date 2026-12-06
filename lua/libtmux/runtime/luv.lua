@@ -106,6 +106,23 @@ function M._result(root, rt)
     return value, err
 end
 
+local function module_cpath(uv)
+    local cwd = uv.cwd()
+    local templates = package.cpath
+    if not cwd or type(templates) ~= "string" then
+        return templates
+    end
+    local prefix = cwd:gsub("/$", "") .. "/"
+    return (
+        templates:gsub("[^;]+", function(template)
+            if template:sub(1, 1) == "/" then
+                return template
+            end
+            return prefix .. template
+        end)
+    )
+end
+
 ---@generic T
 ---@param fn fun(runtime:libtmux.Runtime):T?, libtmux.Error?
 ---@param options? libtmux.RuntimeOptions
@@ -139,6 +156,7 @@ function M.run(fn, options)
         return nil, errors.new("invalid_run_context", "run needs a quiescent standalone loop")
     end
     local driver = M._driver(uv)
+    driver.module_cpath = module_cpath(uv)
     local rt = runtime.new(driver, options)
     local root = rt:start(fn)
     local failure, guard, expired, guard_failed

@@ -44,6 +44,7 @@ to select a different build.
 | [read_pane_line.lua](read_pane_line.lua) | Wait for a complete `result=` line (tmux 3.7 or newer) | `result=42` |
 | [send_keys.lua](send_keys.lua) | Send text and press Enter | `lua input ready` |
 | [capture.lua](capture.lua) | Read a completed command's output | `lua capture ready` |
+| [owned_program.lua](owned_program.lua) | Read an exit status, stop an interactive program, and inspect its final screen | `answer=42 (exit 7)`, `received: [draft] (signal 15, pane closed)`, `deadline_exceeded, pane closed` |
 | [wait_for_text.lua](wait_for_text.lua) | Wait for text on the visible screen | `lua wait ready` |
 | [watch_pane.lua](watch_pane.lua) | Send a sum to `awk` and read its reply over control mode (tmux 3.7 or newer) | `19 + 23 = 42` |
 | [vote_counter.lua](vote_counter.lua) | Send votes and read each tally over control mode (tmux 3.7 or newer) | Three tallies ending at `yes=2 no=1` |

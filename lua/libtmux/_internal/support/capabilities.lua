@@ -38,6 +38,21 @@ end
 ---@type libtmux.Capability[]
 M.capabilities = {
     {
+        id = "owned-program",
+        name = "Owned terminal programs",
+        summary = "Start a terminal program and collect its output, status and cleanup.",
+        since = "3.3a",
+        except = {},
+        handling = "refuse",
+        error = REFUSAL,
+        apis = { "libtmux.Server:start_program", "libtmux.Server:run_program" },
+        commands = {
+            { command = "new-session", flags = { "-e", "-F", "-P" } },
+            { command = "if-shell", flags = { "-F", "-t" } },
+            { command = "pipe-pane", flags = { "-O", "-t" } },
+        },
+    },
+    {
         id = "control-mode",
         name = "Control mode observation",
         summary = "Server:observe attaches a library-managed control client and streams events.",

@@ -12,8 +12,9 @@ from tmux's returned IDs. Its `created` list names what the call created:
 - A window: the window, pane and link.
 - A split: the pane only.
 
-The other handles describe the containing context. A created pane proves
-neither that its program started nor that it succeeded.
+The other handles describe the containing context. Use
+[`Server:run_program`](programs.md) to obtain the exit status and final screen
+of the application you launched.
 
 ## Commands and literal values
 
