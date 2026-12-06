@@ -35,6 +35,11 @@ of the application you launched.
 Input is copied and validated before dispatch, nested process options
 included.
 
+When a pane program writes relative files, set `cwd` to a working directory
+you own. For example, GNU ed can save an unsaved buffer as `ed.hup` when
+the pane ends. Give the session its own directory to keep recovery files
+out of the caller's directory.
+
 ## Placement and selection
 
 - **Sessions** start detached and take `name`, `window_name`, `width` and
