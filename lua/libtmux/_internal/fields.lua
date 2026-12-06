@@ -536,7 +536,7 @@ local catalog = {
             source_scope = "pane",
             symbol = "format_cb_pane_dead_signal",
             lines = { floor = 1775, stable = 2089, upstream = 2268 },
-            description = "Signal name only when the process terminated by signal.",
+            description = 'Signal text from tmux. Linux can report "15" for SIGTERM.',
         },
         dead_time = {
             format = "pane_dead_time",

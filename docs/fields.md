@@ -170,7 +170,7 @@ names and buffer names need contextual revalidation before later mutations.
 - `start_command`: Stringified startup argv; this is not a shell-safe command.
 - `dead`: Whether tmux has a ready dead-process status.
 - `dead_status`: Exit status only when the process exited normally.
-- `dead_signal`: Signal name only when the process terminated by signal.
+- `dead_signal`: Signal text from tmux. Linux can report "15" for SIGTERM.
 - `dead_time`: Dead-pane display time in Unix seconds, when available.
 - `mode`: Top mode name; absent outside pane modes.
 - `mode_count`: Number of active modes, not a boolean.

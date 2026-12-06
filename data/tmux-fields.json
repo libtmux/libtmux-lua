@@ -688,7 +688,7 @@
             "stable": 2089,
             "upstream": 2268
           },
-          "description": "Signal name only when the process terminated by signal."
+          "description": "Signal text from tmux. Linux can report \"15\" for SIGTERM."
         },
         {
           "name": "dead_time",
