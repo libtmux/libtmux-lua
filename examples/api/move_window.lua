@@ -11,9 +11,21 @@ local binary = os.getenv("TMUX_BIN")
 
 must(adapter.run(function(runtime)
     local owned = must(runtime:start_server({ binary = binary }):await())
-    local source = must(owned.server:new_session({ name = "work", argv = { "/bin/cat" } }):await())
-    local target = must(owned.server:new_session({ name = "ops", argv = { "/bin/cat" } }):await())
-    local logs = must(source.session:new_window({ name = "logs", argv = { "/bin/cat" } }):await())
+    local source = must(
+        owned.server
+            :new_session({ name = "work", argv = { "/bin/cat" } })
+            :await()
+    )
+    local target = must(
+        owned.server
+            :new_session({ name = "ops", argv = { "/bin/cat" } })
+            :await()
+    )
+    local logs = must(
+        source.session
+            :new_window({ name = "logs", argv = { "/bin/cat" } })
+            :await()
+    )
 
     must(logs.window_link:move({ session = target.session, index = 5 }):await())
     local state = must(owned.server:snapshot({ strict = true }):await())

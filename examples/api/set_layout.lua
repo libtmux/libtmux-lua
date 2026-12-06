@@ -11,8 +11,16 @@ local binary = os.getenv("TMUX_BIN")
 
 must(adapter.run(function(runtime)
     local owned = must(runtime:start_server({ binary = binary }):await())
-    local created = must(owned.server:new_session({ name = "work", argv = { "/bin/cat" } }):await())
-    local second = must(created.pane:split({ direction = "right", argv = { "/bin/cat" } }):await())
+    local created = must(
+        owned.server
+            :new_session({ name = "work", argv = { "/bin/cat" } })
+            :await()
+    )
+    local second = must(
+        created.pane
+            :split({ direction = "right", argv = { "/bin/cat" } })
+            :await()
+    )
     must(created.window:layout({ named = "even-vertical" }):await())
 
     local first = must(created.pane:snapshot():await())

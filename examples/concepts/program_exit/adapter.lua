@@ -21,12 +21,16 @@ local function now()
 end
 
 local source = debug.getinfo(1, "S").source:sub(2)
-local supervisor = must(uv.fs_realpath(source)):gsub("adapter%.lua$", "supervisor.lua")
+local supervisor =
+    must(uv.fs_realpath(source)):gsub("adapter%.lua$", "supervisor.lua")
 
 local function decode(frame)
     local kind, number = frame:match("^(%a+) (%d+)$")
     number = tonumber(number)
-    if kind == "exit" and number <= 255 or kind == "signal" and number > 0 and number <= 127 then
+    if
+        kind == "exit" and number <= 255
+        or kind == "signal" and number > 0 and number <= 127
+    then
         return { kind = kind, number = number }
     end
     return { kind = "unknown" }
@@ -49,7 +53,11 @@ local function mailbox(runtime)
             start = function(settle, retire)
                 local function wake(result)
                     waiters[wake] = nil
-                    settle({ kind = result.kind, number = result.number, cause = result.cause })
+                    settle({
+                        kind = result.kind,
+                        number = result.number,
+                        cause = result.cause,
+                    })
                     retire()
                 end
                 if saved then
@@ -156,7 +164,9 @@ function M.launch(runtime, session, argv)
         elseif phase == "startup" and line == "started" then
             phase = "exit"
             publish_start({ kind = "started" })
-        elseif phase == "startup" and line:match("^spawn_failed [A-Z0-9_]+$") then
+        elseif
+            phase == "startup" and line:match("^spawn_failed [A-Z0-9_]+$")
+        then
             finish({ kind = "spawn_failed", cause = line:sub(14) })
         elseif phase == "exit" then
             finish(decode(line))
@@ -181,7 +191,11 @@ function M.launch(runtime, session, argv)
         local pending = ""
         if
             not peer:read_start(function(read_error, bytes)
-                if read_error or bytes == nil or #pending + #bytes > FRAME_LIMIT then
+                if
+                    read_error
+                    or bytes == nil
+                    or #pending + #bytes > FRAME_LIMIT
+                then
                     lost()
                     return
                 end
@@ -229,14 +243,23 @@ function M.launch(runtime, session, argv)
         local _, kill_error = pane:kill({ process = { timeout = 250 } }):await()
         local cleanup_error = channel_error or kill_error
         if startup and startup.kind == "spawn_failed" then
-            return nil, errors.new("spawn_failed", startup.cause, { cleanup_error = cleanup_error })
+            return nil,
+                errors.new(
+                    "spawn_failed",
+                    startup.cause,
+                    { cleanup_error = cleanup_error }
+                )
         end
         return nil,
-            errors.new("launch_unknown", "supervisor did not acknowledge command startup", {
-                effect = "unknown",
-                cause = reason,
-                cleanup_error = cleanup_error,
-            })
+            errors.new(
+                "launch_unknown",
+                "supervisor did not acknowledge command startup",
+                {
+                    effect = "unknown",
+                    cause = reason,
+                    cleanup_error = cleanup_error,
+                }
+            )
     end
 
     return {

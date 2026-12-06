@@ -5,5 +5,11 @@ for _, release in ipairs({ "3.3a", "3.8" }) do
     local hooks = assert(tmux.hook_names(release))
     local schema = assert(tmux.setting_descriptor(release, "allow-passthrough"))
     local counts = ("%d options  %d hooks"):format(#options, #hooks)
-    print(release .. "  " .. counts .. "  allow-passthrough " .. schema.native_type)
+    print(
+        release
+            .. "  "
+            .. counts
+            .. "  allow-passthrough "
+            .. schema.native_type
+    )
 end

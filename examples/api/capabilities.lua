@@ -18,7 +18,11 @@ must(adapter.run(function(runtime)
         must(owned.server:delete_buffer("demo"):await())
     else
         local deleted, err = owned.server:delete_buffer("demo"):await()
-        assert(deleted == nil and err.code == "unsupported" and err.effect == "not_sent")
+        assert(
+            deleted == nil
+                and err.code == "unsupported"
+                and err.effect == "not_sent"
+        )
     end
     print("daemon decision checked")
 
