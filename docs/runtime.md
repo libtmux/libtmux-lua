@@ -97,6 +97,11 @@ killed with `SIGKILL`: the daemon and its directory stay.
 an error or raises one. It resolves to what the body returns. The body runs in
 the calling task, so it can await.
 
+On PUC Lua 5.1 a pending `:await()` cannot yield across `pcall` or
+`xpcall`. Call `:await()` directly in the task and inspect its second
+return value. For a private server, `with_server` also runs cleanup when
+the body raises an error.
+
 ## Tasks and results
 
 The body receives its runtime. `runtime:spawn(body)` creates a child task and
