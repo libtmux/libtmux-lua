@@ -7,11 +7,8 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server({ binary = binary }):await())
+    local owned = must(runtime:start_server():await())
     local server = owned.server
     local where = { active = true, current_command = "cat" }
     for _, mode in ipairs({ "never", "auto" }) do

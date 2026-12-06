@@ -9,7 +9,9 @@ local release = require("release.release")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
 local sandbox = require("tests.support.sandbox")
+local sandbox_host = require("tests.support.sandbox_host")
 local shell = require("support.shell")
+local uv = require("support.uv")
 
 local M = {}
 
@@ -282,15 +284,40 @@ function M.import_installed(name, prefix, version, lua, opts, source_version)
     end
 end
 
+local function with_live_examples(prefix, version, opts, body)
+    local binary = M.tmux_binary()
+    local directory = fs.mkdtemp(sandbox.PREFIX)
+    local ok, failure = pcall(function()
+        local bin, servers = directory .. "/bin", directory .. "/servers"
+        fs.mkdir_p(bin)
+        fs.mkdir_p(servers)
+        assert(uv.fs_symlink(binary, bin .. "/tmux"))
+
+        local child = with_env(opts, installed_paths(prefix, version))
+        child.env.PATH = bin .. ":" .. (child.env.PATH or os.getenv("PATH") or "")
+        child.env.TMPDIR = servers
+        child.env.LIBTMUX_TEST_TMUX = binary
+        child.env.TMUX_BIN = nil
+        child.unset = { unpack(child.unset or {}) }
+        child.unset[#child.unset + 1] = "TMUX_BIN"
+        body(child, servers, binary)
+    end)
+    local released = sandbox_host.release(directory, binary)
+    if #released.leaked > 0 then
+        local message = sandbox_host.describe(released, directory)
+        if not ok then
+            message = message .. "\n" .. tostring(failure)
+        end
+        refuse(message)
+    end
+    if not ok then
+        error(failure, 0)
+    end
+end
+
 --- Runs the installed snapshot and quickstart examples, each on a private server of its own.
 function M.live_example(prefix, version, lua, opts)
-    local temporary = fs.mkdtemp("libtmux-lua-live-")
-    local binary = M.tmux_binary()
-    local child = with_env(opts, installed_paths(prefix, version))
-    child.env.TMPDIR = temporary
-    child.env.LIBTMUX_TEST_TMUX = binary
-    child.env.TMUX_BIN = binary
-    local ok, failure = pcall(function()
+    with_live_examples(prefix, version, opts, function(child, temporary)
         local snapshot = run({ lua, "snapshot.lua" }, child)
         if snapshot ~= "%0\t@0\n" then
             refuse("installed snapshot example returned unexpected output")
@@ -303,10 +330,6 @@ function M.live_example(prefix, version, lua, opts)
             refuse("installed examples left a private server directory")
         end
     end)
-    fs.remove_tree(temporary)
-    if not ok then
-        error(failure, 0)
-    end
     print("PASS installed public snapshot/quickstart examples and private-server cleanup")
 end
 
@@ -326,18 +349,10 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
     local manifest = api_examples.load_examples(ROOT)
     local directory = cwd .. "/complete-api-examples"
     fs.mkdir_p(directory)
-    -- Each program starts a private server under TMPDIR; its directory and socket alias must fit
-    -- sun_path.
-    local temporary = fs.mkdtemp("libtmux-lua-api-check-")
-    local binary = M.tmux_binary()
-    local child = with_env(opts, installed_paths(prefix, version))
-    child.cwd = directory
-    child.env.TMPDIR = temporary
-    child.env.LIBTMUX_TEST_TMUX = binary
-    child.env.TMUX_BIN = binary
-    local major, minor = M.tmux_release(binary)
     local ran = 0
-    local ok, failure = pcall(function()
+    with_live_examples(prefix, version, opts, function(child, temporary, binary)
+        child.cwd = directory
+        local major, minor = M.tmux_release(binary)
         -- Input can reach the terminal before the interactive shell draws its prompt.
         local startup = directory .. "/capture-startup"
         files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
@@ -410,10 +425,6 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
             end
         end
     end)
-    fs.remove_tree(temporary)
-    if not ok then
-        error(failure, 0)
-    end
     print(("PASS %d complete API programs and import/runtime failure cleanup"):format(ran))
 end
 

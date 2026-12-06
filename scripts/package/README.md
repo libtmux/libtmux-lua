@@ -12,8 +12,13 @@ The development build copies every file under `lua/`. In a Git checkout, a
 release rockspec must list the tracked and unignored Lua modules that go into
 the source rock. Leave ignored scratch modules out of that list.
 
-The `package` gate of [check.lua](../check/README.md) runs this check. Set
-`LIBTMUX_TEST_TMUX` to select the tmux binary. `TMUX_BIN` is the fallback.
+The `package` gate of [check.lua](../check/README.md) runs this check.
+
+## Run it
+
+`LIBTMUX_TEST_TMUX` selects the tmux the examples use (`TMUX_BIN` is accepted as
+a fallback). The selected executable comes first on `PATH` for the
+installed examples.
 
 ```console
 $ luajit scripts/package/main.lua --lua lua

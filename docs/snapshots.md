@@ -7,8 +7,9 @@ and prints each pane and its window ID.
 
 ## Connect to a server
 
-- Pass an absolute `binary` and, usually, an absolute `socket_path`.
-  `config_path` defaults to `/dev/null`.
+- Pass an absolute `socket_path` to select the daemon. The client uses
+  [tmux on `PATH`](runtime.md#choose-the-tmux-executable) unless you pass
+  an absolute `binary`. `config_path` defaults to `/dev/null`.
 - `connect` never starts a server;
   [`start_server`](runtime.md#start-a-private-server) starts a private one.
   Importing the library and reading captured records do no I/O.

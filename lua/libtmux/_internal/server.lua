@@ -40,15 +40,20 @@ local function integer(value, maximum)
     return type(value) == "number" and value >= 1 and value <= maximum and value % 1 == 0
 end
 
+local function invalid_connection(message)
+    return errors.new("invalid_options", message, { operation = "connect", effect = "not_sent" })
+end
+
 local function connection_options(options)
+    options = options == nil and {} or options
     if not plain(options) then
-        return nil, failure("invalid_options", "connection options must be a plain record")
+        return nil, invalid_connection("connection options must be a plain record")
     end
     local copied, mapping =
         {}, { binary = "binary", socket_path = "socket", config_path = "config" }
     for key, value in next, options do
         if not mapping[key] then
-            return nil, failure("invalid_options", "unknown connection option")
+            return nil, invalid_connection("unknown connection option")
         end
         copied[mapping[key]] = value
     end
@@ -516,12 +521,16 @@ end
 
 function M.connect(runtime, options)
     local copied, validation_error = connection_options(options)
+    local context = { operation = "connect" }
+    if copied and copied.binary == nil then
+        context.executable = endpoints.capture_executable(runtime)
+    end
     local binding
     local request = runtime:_operation(function(rt)
         if not copied then
             return nil, validation_error
         end
-        binding = endpoints.bind(rt, copied)
+        binding = endpoints.bind(rt, copied, nil, context)
         local bound, err = binding:await()
         if not bound then
             return nil, err
@@ -587,7 +596,8 @@ local NO_LISTENER = { ECONNREFUSED = true, ENOENT = true, ENOTSOCK = true }
 
 local function start_failure(code, message, details)
     details = details or {}
-    details.operation, details.effect = "start_server", details.effect or "not_sent"
+    details.operation = details.operation or "start_server"
+    details.effect = details.effect or "not_sent"
     return errors.new(code, message, details)
 end
 
@@ -628,6 +638,7 @@ local function environment_overlay(overlay)
 end
 
 local function start_options(options)
+    options = options == nil and {} or options
     if not plain(options) then
         return nil, start_failure("invalid_options", "start options must be a plain record")
     end
@@ -638,7 +649,7 @@ local function start_options(options)
             return nil, start_failure("invalid_options", "unknown start option")
         end
     end
-    if not absolute_path(options.binary) then
+    if options.binary ~= nil and not absolute_path(options.binary) then
         return nil,
             start_failure("invalid_endpoint", "start needs an absolute tmux executable path")
     end
@@ -672,7 +683,7 @@ local function socket_path_limit(uv)
     return (uname and BSD_SYSTEMS[uname.sysname] or not uname) and 103 or 107
 end
 
-local function choose_root(uv, requested)
+local function choose_root(uv, requested, operation)
     local limit = socket_path_limit(uv)
     local function needed(root)
         return #root + #DIRECTORY_TEMPLATE + endpoints.PIN_BYTES
@@ -688,7 +699,8 @@ local function choose_root(uv, requested)
                     (
                         "root leaves no room for a socket path: the longest path under it "
                         .. "has %d bytes, and the platform allows %d"
-                    ):format(needed(requested), limit)
+                    ):format(needed(requested), limit),
+                    { operation = operation }
                 )
         end
         return requested
@@ -705,7 +717,9 @@ local function choose_root(uv, requested)
         end
     end
     return nil,
-        start_failure("invalid_endpoint", "no temporary directory leaves room for a socket path")
+        start_failure("invalid_endpoint", "no temporary directory leaves room for a socket path", {
+            operation = operation,
+        })
 end
 
 -- The caller's environment, less what selects another server, plus the overlay.
@@ -1058,120 +1072,154 @@ local function scope_guard(state)
     return guard
 end
 
----@param options libtmux.StartServerOptions
+local function prepare_start(runtime, options, operation)
+    local copied, err = start_options(options)
+    if copied then
+        if copied.binary == nil then
+            copied.executable = endpoints.capture_executable(runtime)
+        end
+    elseif err then
+        err.operation = operation
+    end
+    return copied, err
+end
+
+local function start(rt, operation, copied, validation_error, operation_name)
+    if not copied then
+        return nil, validation_error
+    end
+    local binary = copied.binary
+    if copied.executable then
+        local err
+        binary, err = endpoints.find_executable(rt, copied.executable, operation_name)
+        if not binary then
+            return nil, err
+        end
+    end
+    local uv = rt._driver.uv
+    local root, err = choose_root(uv, copied.root, operation_name)
+    if not root then
+        return nil, err
+    end
+    if not (uv and uv.fs_mkdtemp and uv.os_environ and uv.spawn and uv.new_pipe) then
+        return nil,
+            start_failure(
+                "unsupported",
+                operation_name .. " needs a driver with filesystem and process support",
+                { operation = operation_name }
+            )
+    end
+    local env = inherited_environment(uv, copied.environment)
+    local directory, cause = uv.fs_mkdtemp(root .. DIRECTORY_TEMPLATE)
+    if not directory then
+        return nil,
+            start_failure(
+                "filesystem_error",
+                "cannot create the private directory",
+                { operation = operation_name, cause = cause }
+            )
+    end
+    env[#env + 1] = "TMUX_TMPDIR=" .. directory
+    local state = {
+        runtime = rt,
+        uv = uv,
+        driver = rt._driver,
+        binary = binary,
+        config = copied.config,
+        timeout = copied.timeout,
+        directory = directory,
+        socket = directory .. "/tmux.sock",
+        env = env,
+        waiters = {},
+    }
+    state.lease, err = rt:_resource(function(done)
+        stop(state, function(stopped)
+            if stopped ~= nil and stopped == state.final and state.final_reported then
+                stopped = nil
+            end
+            done(stopped)
+        end)
+    end)
+    if not state.lease then
+        remove_tree(uv, directory)
+        return nil, err
+    end
+    local guard = scope_guard(state)
+    guard.ready()
+    local function fail(reason)
+        state.final_reported = true
+        stop_request(state):await()
+        guard.release()
+        return nil, reason
+    end
+    operation:_set_effect("unknown")
+    local started, started_error = command
+        .group(rt, { binary = state.binary, socket = state.socket, config = state.config }, {
+            { "start-server" },
+            { "set-option", "-s", "exit-empty", "off" },
+        }, { timeout = state.timeout, env = state.env })
+        :await()
+    if not started then
+        return fail(start_failure("start_failed", "tmux did not start a server", {
+            operation = operation_name,
+            effect = started_error.effect,
+            cause = started_error,
+        }))
+    end
+    local server, connect_error = M.connect(rt, {
+        binary = state.binary,
+        socket_path = state.socket,
+        config_path = state.config,
+    }):await()
+    if not server then
+        return fail(connect_error)
+    end
+    state.server = server
+    local owned = setmetatable({ server = server, socket_path = state.socket }, {
+        __index = Owned,
+        __metatable = "libtmux.OwnedServer",
+    })
+    owned_servers[owned] = state
+    return { owned = owned, guard = guard }
+end
+
+---@param options? libtmux.StartServerOptions
 ---@return libtmux.Request<libtmux.OwnedServer>
 function M.start(runtime, options)
-    local copied, validation_error = start_options(options)
+    local copied, validation_error = prepare_start(runtime, options, "start_server")
     return runtime:_operation(function(rt, operation)
-        if not copied then
-            return nil, validation_error
-        end
-        local uv = rt._driver.uv
-        local root, err = choose_root(uv, copied.root)
-        if not root then
-            return nil, err
-        end
-        if not (uv and uv.fs_mkdtemp and uv.os_environ and uv.spawn and uv.new_pipe) then
-            return nil,
-                start_failure(
-                    "unsupported",
-                    "start_server needs a driver with filesystem and process support"
-                )
-        end
-        local env = inherited_environment(uv, copied.environment)
-        local directory, cause = uv.fs_mkdtemp(root .. DIRECTORY_TEMPLATE)
-        if not directory then
-            return nil,
-                start_failure(
-                    "filesystem_error",
-                    "cannot create the private directory",
-                    { cause = cause }
-                )
-        end
-        env[#env + 1] = "TMUX_TMPDIR=" .. directory
-        local state = {
-            runtime = rt,
-            uv = uv,
-            driver = rt._driver,
-            binary = copied.binary,
-            config = copied.config,
-            timeout = copied.timeout,
-            directory = directory,
-            socket = directory .. "/tmux.sock",
-            env = env,
-            waiters = {},
-        }
-        state.lease, err = rt:_resource(function(done)
-            stop(state, function(stopped)
-                if stopped ~= nil and stopped == state.final and state.final_reported then
-                    stopped = nil
-                end
-                done(stopped)
-            end)
-        end)
-        if not state.lease then
-            remove_tree(uv, directory)
-            return nil, err
-        end
-        local guard = scope_guard(state)
-        guard.ready()
-        local function fail(reason)
-            state.final_reported = true
-            stop_request(state):await()
-            guard.release()
-            return nil, reason
-        end
-        operation:_set_effect("unknown")
-        local started, started_error = command
-            .group(rt, { binary = state.binary, socket = state.socket, config = state.config }, {
-                { "start-server" },
-                { "set-option", "-s", "exit-empty", "off" },
-            }, { timeout = state.timeout, env = state.env })
-            :await()
+        local started, err = start(rt, operation, copied, validation_error, "start_server")
         if not started then
-            return fail(start_failure("start_failed", "tmux did not start a server", {
-                effect = started_error.effect,
-                cause = started_error,
-            }))
+            return nil, err
         end
-        local server, connect_error = M.connect(rt, {
-            binary = state.binary,
-            socket_path = state.socket,
-            config_path = state.config,
-        }):await()
-        if not server then
-            return fail(connect_error)
-        end
-        state.server = server
-        guard.release()
-        local owned = setmetatable({ server = server, socket_path = state.socket }, {
-            __index = Owned,
-            __metatable = "libtmux.OwnedServer",
-        })
-        owned_servers[owned] = state
-        return owned
+        started.guard.release()
+        return started.owned
     end, { operation = "start_server", effect = "not_sent" })
 end
 
----@param options libtmux.StartServerOptions
+---@param options? libtmux.StartServerOptions
 ---@param body fun(server:libtmux.Server, owned:libtmux.OwnedServer):unknown?, libtmux.Error?
 ---@return libtmux.Request<unknown>
 function M.scoped(runtime, options, body)
-    return runtime:_operation(function(rt)
+    local copied, validation_error = prepare_start(runtime, options, "with_server")
+    return runtime:_operation(function(rt, operation)
         if type(body) ~= "function" then
-            return nil, start_failure("invalid_callback", "with_server needs a body function")
+            return nil,
+                errors.new("invalid_callback", "with_server needs a body function", {
+                    operation = "with_server",
+                    effect = "not_sent",
+                })
         end
-        local owned, err = M.start(rt, options):await()
-        if not owned then
+        local started, err = start(rt, operation, copied, validation_error, "with_server")
+        if not started then
             return nil, err
         end
-        local guard = scope_guard(owned_servers[owned])
-        guard.ready()
+        local owned = started.owned
         -- The body runs in this task, so it may await. A raised error cancels the
         -- task, and the guard stops the server on the way out.
         local value, body_error = body(owned.server, owned)
         local _, stop_error = owned:stop():await()
-        guard.release()
+        started.guard.release()
         if body_error ~= nil then
             return nil, body_error
         end
@@ -1188,7 +1236,8 @@ end
 
 --- Options for `libtmux.Runtime:start_server`.
 ---
---- `binary` is the only required field. The server lives in a fresh directory
+--- When `binary` is omitted, the runtime looks for tmux on the caller's PATH.
+--- The server lives in a fresh directory
 --- under `root`, with its socket inside, so `root` plus about 45 bytes must fit
 --- a socket path (`sun_path`: 107 bytes on Linux, 103 on macOS and the BSDs);
 --- a longer root fails with `invalid_endpoint` before anything is created. The
@@ -1200,7 +1249,7 @@ end
 --- set those names or `TMUX_TMPDIR`. The daemon runs with `exit-empty off`, so
 --- it stays up with no session.
 ---@class libtmux.StartServerOptions
----@field binary string Absolute tmux executable path.
+---@field binary? string Absolute tmux executable path. Defaults to lookup on PATH.
 --- Absolute configuration path. Defaults to `/dev/null`, which loads none.
 ---@field config? string
 --- Absolute directory that holds the private one. Defaults to the system
@@ -1256,7 +1305,7 @@ end
 --- daemon's pid, start time and release. A socket name or tmux's own choice has
 --- no path to pin, so that check is the only identity there.
 ---@class libtmux.ConnectOptions
----@field binary string Absolute tmux executable path.
+---@field binary? string Absolute tmux executable path. Defaults to lookup on PATH.
 ---@field socket_path? string Absolute existing daemon socket path.
 ---@field config_path? string Absolute configuration path.
 
@@ -1310,8 +1359,8 @@ end
 --- A tmux server does a great many things, so this class has a great many
 --- methods. They fall into a few groups:
 ---
---- **Connecting.** `libtmux.Runtime:connect` takes `libtmux.ConnectOptions`: an
---- absolute path to the tmux binary and, optionally, to the daemon's socket.
+--- **Connecting.** `libtmux.Runtime:connect` takes `libtmux.ConnectOptions`
+--- with optional absolute paths to the tmux binary and the daemon's socket.
 --- `Server:close` closes the connections the handle owns. `Server:observe`
 --- takes a session handle and resolves to a `libtmux.Observation`, a
 --- control-mode view of that session whose watches report pane output,

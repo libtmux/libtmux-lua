@@ -9,9 +9,6 @@ local function must(value, err)
     return value
 end
 
--- tmux is /usr/bin/tmux unless TMUX_BIN names another absolute path.
-local binary = os.getenv("TMUX_BIN") or "/usr/bin/tmux"
-
 -- A stand-in for a tmux 3.1 server: a Lua script that answers the version
 -- check with the usage error that release prints, so the refusal needs no old
 -- tmux build. Its first line runs it with the interpreter running this program.
@@ -26,7 +23,7 @@ assert(uv.fs_chmod(stand_in, 448))
 
 local ok, failure = pcall(function()
     must(adapter.run(function(runtime)
-        local owned = must(runtime:start_server({ binary = binary }):await())
+        local owned = must(runtime:start_server():await())
         local target = { binary = stand_in, socket_path = owned.socket_path }
         local server, err = runtime:connect(target):await()
         assert(server == nil, "a tmux before 3.2 was accepted")

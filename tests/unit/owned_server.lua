@@ -58,9 +58,8 @@ function M.test_rejects_malformed_options_before_any_effect()
     local f = fixture()
     f.run(function(rt)
         for _, case in ipairs({
-            { nil, "invalid_options" },
             { false, "invalid_options" },
-            { {}, "invalid_endpoint" },
+            { { binary = false }, "invalid_endpoint" },
             { { binary = "tmux" }, "invalid_endpoint" },
             { { binary = "/bin/tmux", config = "relative" }, "invalid_endpoint" },
             { { binary = "/bin/tmux", root = "relative" }, "invalid_endpoint" },
