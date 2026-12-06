@@ -281,17 +281,8 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            .github/actions
-            scripts
-            .tool-versions
-      - uses: ./.github/actions/lua-tools
-        with:
-          luajit-cache-suffix: ${{ github.event_name == 'pull_request' && '-slim' || '' }}
       - name: Require every planned job
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: luajit scripts/ci_plan/ci_plan.lua verify
+        run: >-
+          jq -n --arg raw "${NEEDS:-}" '($raw | if . == "" then {} else fromjson end) as $needs | ["plan","validate"] | map(. as $j | ($needs[$j].result // "missing") | if . == "" then "missing" else . end | select(. != "success") | "required: \($j) finished \(.), not success") | if length > 0 then (join("\n") + "\n" | halt_error(1)) else empty end'
