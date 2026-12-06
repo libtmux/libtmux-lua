@@ -42,7 +42,18 @@ local function write(root, path, content)
 end
 
 local function git(root, ...)
-    return shell.check({ "git", ... }, { cwd = root })
+    return shell.check({ "git", ... }, repo.git_options(root))
+end
+
+---@param root string
+---@param arguments string[]
+---@param env? table<string, string>
+local function release_cli(root, arguments, env)
+    local lua = runtime.executable_path(arg and arg[-1] or "luajit")
+    return shell.run({ lua, ROOT .. "/scripts/release/main.lua", unpack(arguments) }, {
+        cwd = root,
+        env = env,
+    })
 end
 
 local function fixture(root)
@@ -71,7 +82,7 @@ local function with_release_checkout(body)
     local ref = "refs/tags/v0.1.1"
     local code, output = shell.run(
         { "git", "rev-parse", "--verify", "--quiet", ref .. "^{commit}" },
-        { cwd = ROOT }
+        repo.git_options(ROOT)
     )
     if code == 1 then
         test.skip("the existing v0.1.1 release ref is not available in this checkout")
@@ -128,13 +139,7 @@ end
 
 function M.test_prepare_and_check_keep_one_alpha_identity()
     -- Once through the real command line.
-    local lua = runtime.executable_path(arg and arg[-1] or "luajit")
-    local code, output = shell.run(
-        { lua, ROOT .. "/scripts/release/main.lua", "prepare", "0.1.0alpha1-1" },
-        {
-            cwd = root,
-        }
-    )
+    local code, output = release_cli(root, { "prepare", "0.1.0alpha1-1" })
     test.assertEquals(code, 0, output)
     test.assertEquals(json.read(root .. "/release.json").version, "0.1.0alpha1-1")
     test.assertEquals(json.read(root .. "/release.json").package, "libtmux")
@@ -225,6 +230,17 @@ function M.test_publication_requires_a_canonical_tag_push_and_exact_commit()
             event,
             string.rep("0", 40)
         )
+
+        local event_file = root .. "/release-event.json"
+        json.write(event_file, event)
+        local arguments = { "verify", "--event", event_file, "--commit", head }
+        local code, output = release_cli(directory, arguments, { GIT_DIR = root .. "/caller-git" })
+        test.assertEquals(code, 0, output)
+
+        local caller_index = root .. "/caller-index"
+        code, output = release_cli(directory, arguments, { GIT_INDEX_FILE = caller_index })
+        test.assertEquals(code, 0, output)
+        test.assertNil(fs.stat(caller_index), "verification touched the caller's index")
     end)
 end
 
@@ -375,9 +391,13 @@ function M.test_a_tagged_release_rockspec_that_would_change_is_refused()
         local checked, drift = prepare(directory, version, true)
         test.assertFalse(checked)
         test.assertStrContains(tostring(drift), published)
-        local ok, failure = prepare(directory, version)
-        test.assertFalse(ok)
-        test.assertStrContains(tostring(failure), "tagged release rockspec would change")
+        local code, output = release_cli(
+            directory,
+            { "prepare", version },
+            { GIT_DIR = root .. "/caller-git" }
+        )
+        test.assertEquals(code, 1, output)
+        test.assertStrContains(output, "tagged release rockspec would change")
         test.assertEquals(files.read(directory .. "/" .. published), changed_spec)
     end)
 end
@@ -586,6 +606,35 @@ function M.test_github_release_copies_the_bundle_and_refuses_a_missing_asset()
     )
     test.assertFalse(started)
     fs.remove_tree(checkout)
+end
+
+function M.test_release_fixture_ignores_the_callers_git_directory()
+    local release_head
+    with_release_checkout(function(_, head)
+        release_head = head
+    end)
+
+    local uv = require("support.uv")
+    local previous = os.getenv("GIT_DIR")
+    assert(uv.os_setenv("GIT_DIR", root .. "/.git"))
+    -- Losing the known tag under the borrowed directory is a test failure.
+    local skip = test.skip
+    test.skip = function(message)
+        error(message, 0)
+    end
+    local actual
+    local ok, failure = pcall(with_release_checkout, function(_, head)
+        actual = head
+    end)
+    test.skip = skip
+    if previous then
+        assert(uv.os_setenv("GIT_DIR", previous))
+    else
+        assert(uv.os_unsetenv("GIT_DIR"))
+    end
+
+    test.assertTrue(ok, tostring(failure))
+    test.assertEquals(actual, release_head)
 end
 
 return M

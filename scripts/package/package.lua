@@ -118,7 +118,7 @@ local function checkout_files(root, include_tracked, ...)
     for _, path in ipairs({ ... }) do
         argv[#argv + 1] = path
     end
-    return run(argv, { cwd = root })
+    return run(argv, repo.git_options(root))
 end
 
 local function lua_modules(root, release_source)
@@ -467,7 +467,7 @@ end
 ---@param root? string
 ---@return boolean
 function M.drifted_from(source, root)
-    local opts = { cwd = root or ROOT }
+    local opts = repo.git_options(root or ROOT)
     local diff = { "git", "diff", "--quiet", source, "--", unpack(SOURCE_PATHS) }
     if shell.run(diff, opts) ~= 0 then
         return true
@@ -493,9 +493,10 @@ function M.source_rock(spec, work, rocks, public_tag)
         local source, revision = release.identity(release.candidate(ROOT))
         if revision > 1 then
             local source_tag = "refs/tags/v" .. source
+            local git = repo.git_options(ROOT)
             local code, output = shell.run(
                 { "git", "rev-parse", "--verify", "--quiet", source_tag .. "^{commit}" },
-                { cwd = ROOT }
+                git
             )
             if code ~= 0 then
                 refuse("fetch the original source tag before checking a packaging revision")
@@ -509,10 +510,7 @@ function M.source_rock(spec, work, rocks, public_tag)
                 )
             end
             local archive = work .. "/source-tag.tar"
-            run(
-                { "git", "archive", "--format=tar", "--output=" .. archive, commit },
-                { cwd = ROOT }
-            )
+            run({ "git", "archive", "--format=tar", "--output=" .. archive, commit }, git)
             run({ "tar", "-x", "-C", repository, "-f", archive })
         else
             local listing = checkout_files(ROOT, true)
@@ -623,8 +621,9 @@ local function check_release(work, rocks, lua, rt, cache, output, public_tag, op
             sums[#sums + 1] = hashes[name] .. "  " .. name .. "\n"
         end
         files.write(output .. "/SHA256SUMS", table.concat(sums))
-        local head = run({ "git", "rev-parse", "HEAD" }, { cwd = ROOT }):match("%S+")
-        local dirty = run({ "git", "status", "--porcelain" }, { cwd = ROOT }):find("%S") ~= nil
+        local head = run({ "git", "rev-parse", "HEAD" }, repo.git_options(ROOT)):match("%S+")
+        local dirty = run({ "git", "status", "--porcelain" }, repo.git_options(ROOT)):find("%S")
+            ~= nil
         local candidate = json.object(
             { "package", "version", "head", "dirty", "source", "artifacts" },
             {
@@ -701,7 +700,10 @@ function M.main(options)
     local version = rt.version
     local cache = options.cache or ROOT .. "/.cache/rocks/" .. rt.cache_label
     local work = fs.mkdtemp("libtmux-lua-packages-")
-    local unset = runtime.LUA_VARIABLES
+    local unset = repo.git_options(ROOT).unset
+    for _, name in ipairs(runtime.LUA_VARIABLES) do
+        unset[#unset + 1] = name
+    end
     -- Empty servers make missing prerequisites fail locally instead of downloading.
     local config = work .. "/config.lua"
     files.write(config, "rocks_servers = {}\nrocks_trees = {}\n")

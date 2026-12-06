@@ -136,12 +136,20 @@ function M.changelog_failures(root)
     return failures
 end
 
-local function command(argv, cwd)
-    local code, output = shell.run(argv, { cwd = cwd, unset = runtime.LUA_VARIABLES })
+local function command(argv, options)
+    local code, output = shell.run(argv, options)
     if code ~= 0 then
         refuse(output:match("^%s*(.-)%s*$"))
     end
     return output
+end
+
+local function git_options(root)
+    local options = repo.git_options(root)
+    for _, name in ipairs(runtime.LUA_VARIABLES) do
+        options.unset[#options.unset + 1] = name
+    end
+    return options
 end
 
 --- The versioned rockspec LuaRocks makes from the development one, formatted by StyLua.
@@ -161,7 +169,7 @@ function M.prepared_spec(root, version)
             "v" .. source,
             "--dir",
             directory,
-        }, directory)
+        }, { cwd = directory, unset = runtime.LUA_VARIABLES })
         local path = directory .. "/libtmux-" .. version .. ".rockspec"
         local argv = { "stylua", "--syntax", "Lua51" }
         if fs.is_file(root .. "/stylua.toml") then
@@ -169,7 +177,7 @@ function M.prepared_spec(root, version)
             argv[#argv + 1] = root .. "/stylua.toml"
         end
         argv[#argv + 1] = path
-        command(argv, root)
+        command(argv, { cwd = root, unset = runtime.LUA_VARIABLES })
         return files.read(path)
     end)
     fs.remove_tree(directory)
@@ -225,10 +233,10 @@ function M.prepare(root, version, check)
     local source = M.identity(version)
     local spec = "rockspecs/libtmux-" .. version .. ".rockspec"
     local tag = "refs/tags/" .. M.release_tag(version)
-    local tagged = shell.run({ "git", "rev-parse", "--verify", "--quiet", tag .. "^{commit}" }, {
-        cwd = root,
-    }) == 0
-    local rockspec = tagged and command({ "git", "show", tag .. ":" .. spec }, root)
+    local git = git_options(root)
+    local tagged = shell.run({ "git", "rev-parse", "--verify", "--quiet", tag .. "^{commit}" }, git)
+        == 0
+    local rockspec = tagged and command({ "git", "show", tag .. ":" .. spec }, git)
         or M.prepared_spec(root, version)
     local init = "lua/libtmux/init.lua"
     local text = files.read(root .. "/" .. init)
@@ -374,22 +382,21 @@ function M.verify_release(root, event, commit, artifacts)
     then
         refuse("publication requires a canonical version-tag push")
     end
-    local head = command({ "git", "rev-parse", "HEAD" }, root):match("%S+")
+    local git = git_options(root)
+    local head = command({ "git", "rev-parse", "HEAD" }, git):match("%S+")
     local tagged = command(
         { "git", "rev-parse", "refs/tags/" .. M.release_tag(version) .. "^{commit}" },
-        root
+        git
     ):match("%S+")
     if head ~= commit or tagged ~= head then
         refuse("release tag, checkout and tested commit differ")
     end
-    if command({ "git", "status", "--porcelain" }, root):find("%S") then
+    if command({ "git", "status", "--porcelain" }, git):find("%S") then
         refuse("release checkout must be clean")
     end
     if
-        shell.run(
-            { "git", "merge-base", "--is-ancestor", head, "refs/remotes/origin/master" },
-            { cwd = root }
-        ) ~= 0
+        shell.run({ "git", "merge-base", "--is-ancestor", head, "refs/remotes/origin/master" }, git)
+        ~= 0
     then
         refuse("release commit must be on origin/master")
     end
@@ -397,7 +404,7 @@ function M.verify_release(root, event, commit, artifacts)
         revision > 1
         and shell.run(
                 { "git", "merge-base", "--is-ancestor", "refs/tags/v" .. source, head },
-                { cwd = root }
+                git
             )
             ~= 0
     then
