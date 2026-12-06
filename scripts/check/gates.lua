@@ -13,7 +13,9 @@ local ROOT = repo.root
 
 M.GATES = {
     "unit",
+    "unit-all",
     "mid",
+    "floor",
     "format",
     "lint",
     "generated",
@@ -29,7 +31,12 @@ M.GATES = {
 ---@param gate string
 ---@return integer
 function M.budget(gate)
-    return gate == "unit" and 5 or gate == "mid" and 30 or 300
+    if gate == "unit" then
+        return 5
+    elseif gate == "unit-all" or gate == "mid" then
+        return 30
+    end
+    return 300
 end
 
 --- The environment for a child: nothing that selects a tmux server, and no Lua search paths of
@@ -227,9 +234,7 @@ local function context(options)
     return { options = options, luajit = luajit, lua = lua, env = env }
 end
 
----@param ctx check.Context
----@return check.Step[]
-local function unit_steps(ctx)
+local function unit_suites(ctx)
     local suites = { unpack(ctx.options.suites) }
     if #suites == 0 then
         for _, name in ipairs(fs.list(ROOT .. "/tests/unit")) do
@@ -241,11 +246,48 @@ local function unit_steps(ctx)
     if #suites == 0 then
         error("No unit suites discovered", 0)
     end
+    return suites
+end
+
+---@param ctx check.Context
+---@return check.Step[]
+local function unit_steps(ctx)
     local argv = { ctx.lua, "tests/run.lua" }
-    for _, name in ipairs(suites) do
+    for _, name in ipairs(unit_suites(ctx)) do
         argv[#argv + 1] = name
     end
     return { { argv = argv, env = ctx.env, timeout = 5 } }
+end
+
+---@param ctx check.Context
+---@return check.Step[]
+local function unit_all_steps(ctx)
+    local json = require("support.json")
+    local select_lua = require("bootstrap.select")
+    local manifest = json.read(ROOT .. "/data/ci-matrix.json")
+    local suites = unit_suites(ctx)
+    local steps = {}
+    for _, version in ipairs(manifest.unit) do
+        local executable
+        if version == select_lua.PROVIDED then
+            local ok, found = pcall(runtime.executable_path, "lua")
+            if ok and found then
+                executable = found
+            else
+                local resolved = proc.run({ "mise", "which", "lua" }, { cwd = ROOT })
+                executable = (resolved.stdout or ""):gsub("%s+$", "")
+            end
+        else
+            executable = select_lua.built_path(version, ROOT)
+        end
+        local env = M.lua_environment(executable)
+        local argv = { executable, "tests/run.lua" }
+        for _, name in ipairs(suites) do
+            argv[#argv + 1] = name
+        end
+        steps[#steps + 1] = { argv = argv, env = env, timeout = 5 }
+    end
+    return steps
 end
 
 ---@return check.Step[]
@@ -418,6 +460,14 @@ function M.steps(gate, options)
     local ctx = context(options)
     if gate == "mid" then
         return mid_steps(ctx)
+    elseif gate == "floor" then
+        local steps = {}
+        for _, name in ipairs({ "unit", "integration", "package" }) do
+            for _, step in ipairs(M.steps(name, options)) do
+                steps[#steps + 1] = step
+            end
+        end
+        return steps
     elseif gate == "outer" then
         local steps = {}
         for _, name in ipairs({ "mid", "integration", "package", "types" }) do
@@ -429,6 +479,7 @@ function M.steps(gate, options)
     end
     local plans = {
         unit = unit_steps,
+        ["unit-all"] = unit_all_steps,
         format = format_steps,
         lint = lint_steps,
         docs = docs_steps,
