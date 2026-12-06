@@ -7,6 +7,9 @@ literal tmux arguments and returns a Request.
   waits for the client and its pipes to finish.
 - A nonzero exit is returned as data. A spawn failure, timeout, output limit
   or incomplete drain returns `nil, err`.
+- When the client loses the daemon after dispatch, the Request returns
+  `stale_generation` with `effect = "unknown"` and any retained output in
+  `err.partial`. Earlier commands in a group may have executed.
 - No shell parses `argv`. tmux still parses its own command syntax, and the
   library protects literal separator arguments. A command that takes shell
   text, such as `run-shell`, keeps shell semantics.

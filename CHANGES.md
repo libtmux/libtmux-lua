@@ -37,6 +37,9 @@ Notable changes to `libtmux`.
 - Runtime: Requests reject invalid `timeout` or `deadline` values even when
   the other value is valid. When both are valid, the earlier limit applies.
   (#134)
+- Runtime: Pane waits distinguish `stale_generation` after an endpoint
+  change from a confirmed daemon exit. An interrupted command group keeps
+  its partial output and reports an unknown effect. (#135)
 
 ## 0.1.1-1 (2026-11-01)
 

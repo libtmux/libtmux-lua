@@ -73,8 +73,55 @@ register("callbacks_full_before_later_read", "callbacks_retry", nil, nil, 8)
 register("callbacks_with_spare_capacity", "callbacks_spare", nil, nil, 8)
 register("line_wider_than_the_pane_matches_across_the_wrap", "wrapped")
 register("killed_pane_ends_the_wait_with_the_text_seen", "pane_killed")
+register("last_pane_ends_the_wait_but_the_daemon_still_answers", "last_pane_killed", function(f)
+    test.assertEquals(f:out("list-sessions"), "")
+    test.assertTrue(child.alive(f.server_pid))
+end)
+register(
+    "last_pane_read_during_shutdown_reports_server_gone",
+    "last_pane_then_server_killed",
+    function(f)
+        test.assertTrue(child.pump(function()
+            return not child.alive(f.server_pid)
+        end, 2))
+    end,
+    function(f)
+        if not fixture.at_least(f:version(), 3, 5) then
+            test.skip("command-error hook was added in tmux 3.5")
+        end
+    end
+)
 register("exited_pane_with_remain_on_exit_ends_as_pane_exited", "remain_on_exit")
 register("killed_server_ends_the_wait_from_the_stale_generation", "server_killed")
+
+fixture.each_host(M, "renamed_socket_keeps_the_daemon_alive_but_stales_the_wait", function(host)
+    fixture.with(function(f)
+        local program = start(f, host, "socket_moved")
+        test.assertTrue(
+            program:expect(function(fresh)
+                return fresh:find("READY\n", 1, true) ~= nil
+            end, 5),
+            program:errors()
+        )
+        local socket = assert(f.socket)
+        local moved = socket .. ".moved"
+        assert(os.rename(socket, moved))
+        local ok, failure = pcall(function()
+            local peer = child.run(
+                { f.binary, "-N", "-S", moved, "display-message", "-p", "#{pid}" },
+                { env = f.env, timeout = 2 }
+            )
+            test.assertEquals(tonumber(peer.stdout), f.server_pid, peer.stderr)
+            finish(program, "socket_moved")
+            test.assertTrue(child.alive(f.server_pid))
+            test.assertEquals(f:pins(), {})
+        end)
+        assert(os.rename(moved, socket))
+        if not ok then
+            error(failure, 0)
+        end
+    end)
+end)
 
 fixture.each_host(M, "killed_server_behind_a_stopped_client_ends_from_stderr", function(host)
     fixture.with(function(f)

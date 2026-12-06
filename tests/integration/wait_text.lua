@@ -2,7 +2,7 @@ local host = rawget(_G, "vim")
 local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
 local case = assert(os.getenv("LIBTMUX_WAIT_CASE"))
 local limits = {}
-if case:match("^callbacks_") then
+if case == "socket_moved" or case:match("^callbacks_") then
     limits.max_callbacks = case == "callbacks_spare" and 2 or 1
 end
 
@@ -82,8 +82,10 @@ local function work(runtime)
         )
         return err
     end
-    must(server:new_session({ name = "keepalive", argv = { "/bin/cat" } }):await())
-
+    local last_pane = case == "last_pane_killed" or case == "last_pane_then_server_killed"
+    if not last_pane then
+        must(server:new_session({ name = "keepalive", argv = { "/bin/cat" } }):await())
+    end
     if case == "late" then
         local pane = program({ "/bin/cat" })
         signal_reads()
@@ -102,7 +104,7 @@ local function work(runtime)
             must(pane:wait_for_text("ALREADY", { interval = 60000, timeout = 3000 }):await())
         assert(found.matched_at_entry == true)
         assert(now() - started < 1000, "first read waited for the interval")
-    elseif limits.max_callbacks then
+    elseif case:match("^callbacks_") then
         local entry = case == "callbacks_entry"
         local reply = [[
 printf 'READY\n'
@@ -165,6 +167,22 @@ exec /bin/cat
         assert(err.reason == "pane_gone", tostring(err.reason))
         assert(err.partial and err.partial.text:find("EARLIER", 1, true))
         assert(now() - started < 3000, "pane death waited for the deadline")
+    elseif last_pane then
+        local pane, id = program({ lua, script, "stay", "EARLIER" })
+        settle(id, "EARLIER")
+        command({ "set-option", "-s", "exit-empty", "off" })
+        command({ "kill-session", "-t", "fixture" })
+        signal_reads()
+        local request = pane:wait_for_text("NEVER", { interval = 20, timeout = 8000 })
+        command({ "wait-for", "read" })
+        if case == "last_pane_then_server_killed" then
+            command({ "set-hook", "-g", "command-error", "kill-server" })
+        end
+        command({ "kill-pane", "-t", id })
+        local err = expect_error(request, "pane_died")
+        local reason = case == "last_pane_killed" and "pane_gone" or "server_gone"
+        assert(err.reason == reason, tostring(err.reason))
+        assert(err.partial and err.partial.text:find("EARLIER", 1, true))
     elseif case == "remain_on_exit" then
         command({ "set-option", "-g", "remain-on-exit", "on" })
         local pane, id = program({ lua, script, "wait", "BYE", binary, socket, "release" })
@@ -204,6 +222,25 @@ exec /bin/cat
         assert(err.reason == "server_gone", tostring(err.reason))
         assert(err.partial and err.partial.text:find("EARLIER", 1, true))
         assert(now() - started < 3000, "server death waited for the deadline")
+    elseif case == "socket_moved" then
+        local pane, id = program({ lua, script, "stay", "EARLIER" })
+        settle(id, "EARLIER")
+        signal_reads()
+        local request = pane:wait_for_text("NEVER", { interval = 200, timeout = 8000 })
+        command({ "wait-for", "read" })
+        local deadline = now() + 500
+        while runtime:stats().callbacks > 0 and now() < deadline do
+            sleep(0.01)
+        end
+        assert(runtime:stats().callbacks == 0, "the first pane read did not finish")
+        request:on_complete(function(result, err)
+            assert(result == nil and err and err.reason == "socket_changed", describe(err))
+        end)
+        io.stdout:write("READY\n")
+        io.stdout:flush()
+        local err = expect_error(request, "stale_generation")
+        assert(err.reason == "socket_changed", tostring(err.reason))
+        assert(err.partial and err.partial.text:find("EARLIER", 1, true))
     elseif case == "cancel" or case == "cancel_inflight" or case == "deadline_inflight" then
         local pane, id = program({ lua, script, "stay", "EARLIER" })
         settle(id, "EARLIER")
@@ -358,7 +395,7 @@ if host then
         return timer, err
     end
     adapter.start(work, function(value, err)
-        if err and case == "close" and err.code == "cancelled" then
+        if err and os.getenv("LIBTMUX_WAIT_CASE") == "close" and err.code == "cancelled" then
             -- Neovim quits from this callback whatever handles remain, so
             -- check every timer the runtime created.
             local live = 0
@@ -384,7 +421,7 @@ if host then
     end, limits)
 else
     local value, err = adapter.run(work, limits)
-    if err and case == "close" and err.code == "cancelled" then
+    if err and os.getenv("LIBTMUX_WAIT_CASE") == "close" and err.code == "cancelled" then
         value, err = "wait text PASS close", nil
     end
     if err then

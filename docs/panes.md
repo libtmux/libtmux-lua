@@ -123,6 +123,8 @@ How it reads:
 - The capture is an ordinary command, so the owner's `after-capture-pane` hook
   runs on every read. On tmux 3.5a and later, a hook that prints joins the
   captured text. `run-shell -C` runs no hook of its own.
+- When there is no current target, a separate identity check distinguishes a
+  missing pane on a running daemon from a daemon that has stopped answering.
 
 How it ends:
 
@@ -134,6 +136,10 @@ How it ends:
   the pane stays (`remain-on-exit`), `pane_gone` when the pane no longer
   exists, and `server_gone` when the server ended. `err.partial.text` holds
   the text seen so far. A match on the last read wins over the verdict.
+- **`stale_generation`** when the endpoint loses its identity and the wait
+  cannot confirm that the original daemon has stopped. A renamed socket can
+  leave the original daemon running. `err.partial.text` holds the last
+  complete screen, when available.
 - **`output_limit`** when a read exceeds the process output limit.
 
 After the server ends, the `Server` handle is stale and later calls return
