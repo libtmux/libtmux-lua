@@ -67,3 +67,5 @@ Editing a handle's reference cannot redirect an operation.
 - Cancelling the tmux client cannot undo a creation the daemon accepted.
   Creation never retries or removes partial state.
 - Closing the Server handle leaves created sessions running.
+
+<!-- ci-perf docs-only probe -->
