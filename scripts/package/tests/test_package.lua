@@ -40,6 +40,41 @@ function M.test_a_changed_license_is_drift()
     test.assertTrue(package_checks.drifted_from(tree, root))
 end
 
+function M.test_an_untracked_lua_module_is_part_of_the_release_source()
+    local directory = root .. "/lua/libtmux/draft"
+    fs.mkdir_p(directory)
+    files.write(directory .. "/.gitignore", "*.local.lua\n")
+    files.write(directory .. "/scratch.local.lua", "return {}\n")
+    test.assertFalse(package_checks.drifted_from(tree, root))
+
+    files.write(directory .. "/session editor.lua", "return {}\n")
+    test.assertTrue(package_checks.drifted_from(tree, root))
+end
+
+function M.test_the_rockspec_lists_only_files_that_can_go_in_the_source_rock()
+    local spec = root .. "/libtmux-0.1.1-2.rockspec"
+    files.write(root .. "/release.json", '{"package":"libtmux","version":"0.1.1-2"}\n')
+    files.write(root .. "/lua/.gitignore", "scratch.lua\n")
+    files.write(root .. "/lua/scratch.lua", "return {}\n")
+    local source = [[
+version = "0.1.1-2"
+description = { license = "MIT" }
+dependencies = { "lua >= 5.1, < 5.6" }
+build = { modules = { libtmux = "lua/libtmux/init.lua" } }
+]]
+    source = source
+        .. ('source = { url = "git+%s", tag = "v0.1.1" }\n'):format(
+            require("release.release").REPOSITORY
+        )
+    files.write(spec, source)
+    local function inspect()
+        package_checks.inspect_spec(spec, root, { lua = true }, "luajit", {}, "0.1.1-2")
+    end
+    inspect()
+    files.write(spec, source .. 'build.modules["scratch"] = "lua/scratch.lua"\n')
+    test.assertErrorMsgContains("module inventory differs: lua/scratch.lua", inspect)
+end
+
 function M.test_other_files_are_not_drift()
     files.write(root .. "/lua/libtmux/README.md", "Notes.\n")
     files.write(root .. "/README.md", "Notes.\n")

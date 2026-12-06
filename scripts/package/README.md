@@ -8,6 +8,10 @@ With `luv` installed, the check runs the snapshot, quickstart and complete
 API examples on private tmux servers. It checks the output, cleanup and
 failure propagation. Network servers and ambient Lua paths are disabled.
 
+The development build copies every file under `lua/`. In a Git checkout, a
+release rockspec must list the tracked and unignored Lua modules that go into
+the source rock. Leave ignored scratch modules out of that list.
+
 The `package` gate of [check.lua](../check/README.md) runs this check. Set
 `LIBTMUX_TEST_TMUX` to select the tmux binary. `TMUX_BIN` is the fallback.
 
