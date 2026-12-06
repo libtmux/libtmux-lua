@@ -17,7 +17,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - id: plan
-        run: echo 'matrix={"include":[{"name":"wait"}]}' >> "$GITHUB_OUTPUT"
+        run: echo 'matrix={"include":[{"name":"fail"},{"name":"wait"}]}' >> "$GITHUB_OUTPUT"
 
   validate:
     name: ${{ matrix.name }}
@@ -55,3 +55,11 @@ jobs:
         run: |
           echo "plan=$PLAN validate=$VALIDATE"
           test "$PLAN" = success && test "$VALIDATE" = success
+
+  failure-witness:
+    needs: [plan, validate]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: echo 'GitHub evaluated the job-level failure function as true.'
