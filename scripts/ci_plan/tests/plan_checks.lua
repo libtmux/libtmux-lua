@@ -502,7 +502,7 @@ function checks.pull_request_docs_only_runs_single_static_cell()
     test.assertEquals(cells(result)[1].name, "Docs & Static")
     test.assertEquals(cells(result)[1].gate, "docs-static")
     test.assertEquals(cells(result)[1].lua, "luajit")
-    test.assertEquals(cells(result)[1].build, "none")
+    test.assertEquals(cells(result)[1].build, "")
 end
 
 local NAMES = {}
