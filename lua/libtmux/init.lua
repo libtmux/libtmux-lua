@@ -3,7 +3,7 @@ local catalog = require("libtmux._internal.options_catalog")
 --- Inspect built-in tmux settings for an explicitly cataloged release.
 ---@class libtmux
 local M = {
-    _VERSION = "0.1.1",
+    _VERSION = "0.2.0alpha1",
 }
 
 --- List the built-in option names in alphabetical order.
