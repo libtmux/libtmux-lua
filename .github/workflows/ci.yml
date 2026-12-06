@@ -277,7 +277,10 @@ jobs:
   required:
     name: required
     needs: [plan, validate]
-    if: always()
+    if: >-
+      always() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      (needs.plan.result == 'success' || needs.plan.result == 'cancelled') &&
+      needs.validate.result == 'cancelled' && !failure())
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

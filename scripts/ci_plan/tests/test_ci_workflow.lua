@@ -10,6 +10,10 @@ local repo = require("support.repo")
 local CI = files.read(repo.root .. "/.github/workflows/ci.yml")
 local PUBLISH = files.read(repo.root .. "/.github/workflows/publish.yml")
 local MANIFEST = planner.load()
+local REQUIRED_IF = [[    if: >-
+      always() && !(github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      (needs.plan.result == 'success' || needs.plan.result == 'cancelled') &&
+      needs.validate.result == 'cancelled' && !failure())]]
 local M = {}
 
 local function lines_of(text)
@@ -234,8 +238,8 @@ local function problems(ci, publish)
         if field(gate, "name") ~= "required" then
             add("required: the check keeps one stable name")
         end
-        if field(gate, "if") ~= "always()" then
-            add("required: must run when a job it waits for failed")
+        if not has(gate, "\n" .. REQUIRED_IF .. "\n") then
+            add("required: must report failures and skip a cancelled master validation")
         end
         if not (has(gate, "NEEDS: ${{ toJSON(needs) }}") and has(gate, "ci_plan.lua verify")) then
             add("required: must verify the needs context with the plan script")
@@ -711,12 +715,38 @@ local MUTATIONS = {
         function(ci, pub)
             return replaced(
                 ci,
-                "needs: [plan, validate]\n    if: always()\n",
+                "needs: [plan, validate]\n" .. REQUIRED_IF .. "\n",
                 "needs: [plan, validate]\n"
             ),
                 pub
         end,
-        "must run when a job it waits for failed",
+        "must report failures and skip a cancelled master validation",
+    },
+    {
+        "a master push with cancelled validation keeps its reporter",
+        function(ci, pub)
+            return replaced(ci, REQUIRED_IF, "    if: always()"), pub
+        end,
+        "must report failures and skip a cancelled master validation",
+    },
+    {
+        "the master reporter skips a failed validation",
+        function(ci, pub)
+            return replaced(
+                ci,
+                "needs.validate.result == 'cancelled'",
+                "needs.validate.result == 'failure'"
+            ),
+                pub
+        end,
+        "must report failures and skip a cancelled master validation",
+    },
+    {
+        "the master reporter ignores a failure when a matrix is cancelled",
+        function(ci, pub)
+            return replaced(ci, " && !failure())", ")"), pub
+        end,
+        "must report failures and skip a cancelled master validation",
     },
     {
         "the required job stops verifying",
