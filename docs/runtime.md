@@ -194,3 +194,5 @@ bodies, related pane and window fields included, and keeps the standalone `run`
 return type. It cannot infer the body result's members in Neovim's separate
 `on_done` callback: annotate that callback's result parameter when you want
 completion there.
+
+<!-- docs-only CI path-filter benchmark probe (#239) -->
