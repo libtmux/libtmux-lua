@@ -1,4 +1,17 @@
-local adapter = require("libtmux.runtime.luv")
+local luv = require("libtmux.runtime.luv")
+local nvim = require("libtmux.runtime.nvim")
+
+local editor = rawget(_G, "vim")
+---@diagnostic disable-next-line: different-requires
+local uv = editor and editor.uv or require("luv")
+local binary = os.getenv("TMUX_BIN")
+
+local expression = ... or "19 + 23"
+local left, right = expression:match("^(%d%d?%d?)%s*%+%s*(%d%d?%d?)$")
+assert(left and right, "add two integers from 0 to 999, for example '19 + 23'")
+local a, b = assert(tonumber(left)), assert(tonumber(right))
+local question = ("%d + %d"):format(a, b)
+local expected = tostring(a + b)
 
 local function must(value, err)
     if err ~= nil then
@@ -7,27 +20,52 @@ local function must(value, err)
     return value
 end
 
-must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server():await())
-    local created = must(owned.server
-        :new_session({
-            name = "demo",
-            window_name = "main",
-            argv = { "/bin/cat" },
-        })
-        :await())
-    -- Observation keeps one control-mode client open (tmux 3.7 or newer).
-    local observation = must(owned.server:observe(created.session):await())
-    local watch = must(observation:watch_pane(created.pane):await())
-
-    must(created.pane:send_text("watched"):await())
+local function read_answer(watch, deadline)
     local output = ""
-    while not output:find("watched", 1, true) do
-        output = output .. must(watch:next({ timeout = 5000 }):await()).data
+    while true do
+        local event, err = watch:next({ deadline = deadline }):await()
+        assert(event, "calculator reply: " .. tostring(err))
+        local bytes = assert(event.data)
+        assert(#output + #bytes <= 256, "calculator output exceeded 256 bytes")
+        output = output .. bytes
+        local answer = ("\n" .. output):match("\nanswer: ([^\r\n]*)\r?\n")
+        if answer then
+            return answer
+        end
     end
-    print("output: watched")
+end
+
+local function run(runtime)
+    local owned = must(runtime:start_server({ binary = binary }):await())
+    local argv = { "awk", [[{ printf "answer: %d\n", $1 + $3; fflush() }]] }
+    local options = { name = "calculator", argv = argv }
+    local created = must(owned.server:new_session(options):await())
+    local pane = created.pane
+    local observation = must(owned.server:observe(created.session):await())
+    local watch = must(observation:watch_pane(pane):await())
+
+    local deadline = uv.hrtime() / 1e6 + 5000
+    local send = { process = { deadline = deadline } }
+    must(pane:send_text(question, send):await())
+    must(pane:send_keys({ "Enter" }, send):await())
+    local answer = read_answer(watch, deadline)
+    local mismatch = "expected %s, calculator replied %s"
+    assert(answer == expected, mismatch:format(expected, answer))
 
     must(observation:close():await())
     must(owned:stop():await())
-    return true
-end))
+    return question .. " = " .. answer
+end
+
+if editor then
+    local started, failure = nvim.start(run, function(answer, err)
+        if err then
+            editor.notify(tostring(err), editor.log.levels.ERROR)
+        else
+            print(answer)
+        end
+    end)
+    assert(started, tostring(failure))
+else
+    print(must(luv.run(run)))
+end

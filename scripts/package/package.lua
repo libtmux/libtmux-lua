@@ -357,6 +357,17 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
         -- Input can reach the terminal before the interactive shell draws its prompt.
         local startup = directory .. "/capture-startup"
         files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
+        local calculator
+        local function check_failure(name, program, message, env)
+            local code, output = shell.run({ lua, program }, env)
+            if code == 0 or not output:find(message, 1, true) then
+                refuse(name .. ": example failure did not propagate")
+            end
+            if #fs.list(temporary) > 0 then
+                refuse(name .. ": failing example left a server directory")
+            end
+        end
+
         for _, example in ipairs(manifest.examples) do
             local needed = example.min_tmux
             local need_major, need_minor
@@ -382,6 +393,9 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
                     example_env = with_env(child, { ENV = startup })
                 end
                 local output = run({ lua, program }, example_env)
+                if example.id == "watch_pane" then
+                    calculator = program
+                end
                 if output ~= example.stdout then
                     refuse(
                         ("%s: complete example output differs: %q"):format(
@@ -395,6 +409,28 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
                         example.file:match("[^/]+$") .. ": complete example left a server directory"
                     )
                 end
+            end
+        end
+        if calculator then
+            local bin = directory .. "/calculator-bin"
+            fs.mkdir_p(bin)
+            local path = bin .. ":" .. (child.env.PATH or os.getenv("PATH") or "")
+            local env = with_env(child, { PATH = path })
+            for _, case in ipairs({
+                {
+                    "wrong-answer",
+                    "read -r line; echo 'answer: 41'; exec /bin/cat",
+                    "expected 42, calculator replied 41",
+                },
+                {
+                    "silent-calculator",
+                    "exec /bin/sleep 30",
+                    "calculator reply: request deadline expired",
+                },
+            }) do
+                files.write(bin .. "/awk", "#!/bin/sh\n" .. case[2] .. "\n")
+                assert(uv.fs_chmod(bin .. "/awk", 493))
+                check_failure(case[1], calculator, case[3], env)
             end
         end
         local failures = {
@@ -420,13 +456,7 @@ assert(ok, tostring(err))
         for _, case in ipairs(failures) do
             local program = directory .. "/failure-" .. case[1] .. ".lua"
             files.write(program, case[2])
-            local code, output = shell.run({ lua, program }, child)
-            if code == 0 or not output:find(case[3], 1, true) then
-                refuse(case[1] .. ": example failure did not propagate")
-            end
-            if #fs.list(temporary) > 0 then
-                refuse(case[1] .. ": failing example left a server directory")
-            end
+            check_failure(case[1], program, case[3], child)
         end
     end)
     print(("PASS %d complete API programs and import/runtime failure cleanup"):format(ran))

@@ -28,92 +28,85 @@ release may change an API: pin an exact version and read the
 
 ## Quick start
 
-Standalone scripts run on `luv`, the event loop. It builds with a C compiler,
-make and CMake:
+Send `19 + 23` to a calculator in a private tmux pane and read back `42`.
+The example runs `awk` in its own tmux server and stops the server afterward.
+It reads the reply over control mode, which needs tmux 3.7 or newer.
 
-- Debian and Ubuntu: `build-essential` and `cmake`.
-- Fedora: `gcc`, `make` and `cmake`.
-- macOS: the Xcode command line tools and `cmake`.
-
-If the build fails, install `lua-luv` on Debian or Ubuntu instead. It serves
-only the distribution's own Lua.
-
-`Runtime:start_server`, which the programs below call, is not in the published
-`0.1.1-1` rock. It ships in the release after it. Until then, put this
-repository's `lua/` directory ahead of the installed rock on `LUA_PATH`.
-
-Install the rock, then `luv` (skip it if you installed `lua-luv`):
-
-```console
-$ luarocks --local install libtmux
-```
-
-```console
-$ luarocks --local install luv 1.52.1-0
-```
-
-Add the local rocks tree to Lua's module paths:
-
-```console
-$ eval "$(luarocks --local path)"
-```
-
-Create a session and read it back. This is the whole program:
-
-<!-- example: examples/api/new_session.lua -->
-
-```lua
-local adapter = require("libtmux.runtime.luv")
-
-local function must(value, err)
-    if err ~= nil then
-        error(tostring(err), 0)
-    end
-    return value
-end
-
-must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server():await())
-    local created = must(owned.server
-        :new_session({
-            name = "demo",
-            window_name = "main",
-            argv = { "/bin/cat" },
-        })
-        :await())
-    local handles = created.session and created.window and created.pane
-    assert(handles, "creation handles are missing")
-    local snapshot = must(created.session:snapshot():await())
-    assert(snapshot.name == "demo", "created session has the wrong name")
-    print("session: " .. snapshot.name)
-
-    must(owned:stop():await())
-    return true
-end))
-```
-
-[`Runtime:start_server`][guide-start-server] starts a private tmux server and
-`owned:stop()` ends it. [`Server:new_session`][ref-server-new-session] creates
-the session and [`Session:snapshot`][ref-session-snapshot] reads it back.
-
-Live calls return [Requests][ref-request]. [`:await()`][ref-request-await]
-yields inside the [runtime][ref-runtime] body and returns `value, err`; `must`
-raises the error.
-
-Put tmux on `PATH` and run one of the programs from a checkout:
+Clone the repository for `Runtime:start_server`. The published `0.1.1-1`
+rock can run the [local query example](#packages).
 
 ```console
 $ git clone https://github.com/libtmux/libtmux-lua.git && cd libtmux-lua
 ```
 
+**From a shell.** Use LuaRocks configured for the Lua you run. To build
+`luv`, install `build-essential` and `cmake` on Debian or Ubuntu, `gcc`,
+`make` and `cmake` on Fedora, or the Xcode command line tools and `cmake`
+on macOS.
+
+On Debian or Ubuntu, you can install `lua-luv` for the distribution's Lua
+and skip the `luv` command below.
+
+If you switch to that Lua, open a new terminal in the same directory. Run
+this guide's libtmux installation and LuaRocks path setup with LuaRocks
+configured for the distribution's Lua.
+
 ```console
-$ lua examples/api/new_session.lua
-session: demo
+$ luarocks --local install luv 1.52.1-0
 ```
 
-Every Lua block here comes from a program under [`examples/`](examples/).
-Excerpts continue inside the same runtime body, with `server` and `must` in
-hand.
+Build the checkout's rock and add the local rocks to Lua's search paths.
+
+```console
+$ luarocks --local make rockspecs/libtmux-scm-1.rockspec && \
+    eval "$(luarocks --local path)"
+```
+
+Put tmux on your `PATH`. To select a particular build, set `TMUX_BIN` to
+its absolute path.
+
+On tmux 3.3a through 3.6b, try [typing into a pane and reading its
+screen][read-screen]. On tmux 3.7 or newer, run the calculator. Change the
+numbers by passing a sum such as `"7 + 8"` after the filename.
+
+```console
+$ lua examples/api/watch_pane.lua
+19 + 23 = 42
+```
+
+**From Neovim 0.10 or newer.** Neovim supplies the Lua runtime and event loop.
+Put tmux on its `PATH` and run the example from the checkout.
+
+```console
+$ nvim --clean --cmd 'set runtimepath^=.' -c 'luafile examples/api/watch_pane.lua'
+```
+
+After `19 + 23 = 42` appears in Neovim, you can see it again in `:messages`
+or enter a different sum.
+
+```text
+:lua assert(loadfile("examples/api/watch_pane.lua"))("7 + 8")
+```
+
+The [example program](examples/api/watch_pane.lua) starts looking for new
+output before typing. Sending the expression and Enter and reading the reply
+share a five-second deadline.
+
+<!-- excerpt: examples/api/watch_pane.lua -->
+
+```lua
+local observation = must(owned.server:observe(created.session):await())
+local watch = must(observation:watch_pane(pane):await())
+
+local deadline = uv.hrtime() / 1e6 + 5000
+local send = { process = { deadline = deadline } }
+must(pane:send_text(question, send):await())
+must(pane:send_keys({ "Enter" }, send):await())
+local answer = read_answer(watch, deadline)
+```
+
+The terminal may echo `19 + 23`. The example waits for a complete
+`answer:` line from the calculator and checks the value before printing it.
 
 ## Start and stop a private server
 
@@ -679,49 +672,29 @@ session (tmux 3.7 or newer).
 
 [`Observation:watch_pane`][ref-observation-watch-pane] streams pane output,
 [`Observation:watch_notifications`][ref-observation-watch-notifications]
-streams tmux events, and [`watch:next`][ref-watch-next] reads the next event:
+streams tmux events, and [`watch:next`][ref-watch-next] reads the next event.
 
-<!-- example: examples/api/watch_pane.lua -->
+The [calculator](#quick-start) reads bytes until it has a complete reply.
+Events can split a line, so each read uses the same deadline and the example
+caps the bytes it keeps.
+
+<!-- excerpt: examples/api/watch_pane.lua -->
 
 ```lua
-local adapter = require("libtmux.runtime.luv")
-
-local function must(value, err)
-    if err ~= nil then
-        error(tostring(err), 0)
-    end
-    return value
-end
-
-must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server():await())
-    local created = must(owned.server
-        :new_session({
-            name = "demo",
-            window_name = "main",
-            argv = { "/bin/cat" },
-        })
-        :await())
-    -- Observation keeps one control-mode client open (tmux 3.7 or newer).
-    local observation = must(owned.server:observe(created.session):await())
-    local watch = must(observation:watch_pane(created.pane):await())
-
-    must(created.pane:send_text("watched"):await())
+local function read_answer(watch, deadline)
     local output = ""
-    while not output:find("watched", 1, true) do
-        output = output .. must(watch:next({ timeout = 5000 }):await()).data
+    while true do
+        local event, err = watch:next({ deadline = deadline }):await()
+        assert(event, "calculator reply: " .. tostring(err))
+        local bytes = assert(event.data)
+        assert(#output + #bytes <= 256, "calculator output exceeded 256 bytes")
+        output = output .. bytes
+        local answer = ("\n" .. output):match("\nanswer: ([^\r\n]*)\r?\n")
+        if answer then
+            return answer
+        end
     end
-    print("output: watched")
-
-    must(observation:close():await())
-    must(owned:stop():await())
-    return true
-end))
-```
-
-```console
-$ lua examples/api/watch_pane.lua
-output: watched
+end
 ```
 
 Each event carries the pane's bytes and a sequence number. A slow reader loses
@@ -797,11 +770,18 @@ Reference: [libtmux.org][ref-index] ·
 Registry: [LuaRocks][luarocks-libtmux] · Changelog: [`CHANGES.md`](CHANGES.md) ·
 Modules: [`lua/libtmux/`](lua/libtmux/README.md)
 
-To install from a checkout instead of LuaRocks:
+To try the published `0.1.1-1` rock, open a fresh shell in the checkout.
+The query filters a Lua table and runs without tmux or `luv`.
 
 ```console
-$ luarocks --local make rockspecs/libtmux-scm-1.rockspec
+$ luarocks --local install libtmux 0.1.1-1 && \
+    eval "$(luarocks --local path)" && \
+    lua examples/native_query.lua
+%1	nvim
+%3	vim
 ```
+
+To install the checkout as a rock, follow the [shell quick start](#quick-start).
 
 ## What it leaves out
 
@@ -876,6 +856,7 @@ Part of the [libtmux.org](https://libtmux.org/) family alongside Python
 [ref-pane-wait-for-text]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-wait_for_text/
 [ref-query]: https://libtmux.org/en/lua/latest/reference/libtmux-query/
 [ref-query-select]: https://libtmux.org/en/lua/latest/reference/libtmux-query-select/
+[read-screen]: #type-into-a-pane-and-read-the-answer
 [ref-request]: https://libtmux.org/en/lua/latest/reference/libtmux-request/
 [ref-request-await]: https://libtmux.org/en/lua/latest/reference/libtmux-request-await/
 [ref-runtime]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime/
