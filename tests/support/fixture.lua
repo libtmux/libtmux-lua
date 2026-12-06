@@ -37,26 +37,31 @@ end
 ---@return string
 function M.tmux(getenv)
     local binary = M.which(sandbox.tmux_binary(getenv), getenv)
-    return assert(binary, "missing tmux executable")
+    assert(binary, "missing tmux executable")
+    return binary
 end
 
 --- The interpreter that runs the library's tests and the programs in panes.
 ---@return string
 function M.lua()
     local binary = os.getenv("LIBTMUX_TEST_LUA") or M.which("lua")
-    return assert(binary, "missing selected Lua executable")
+    assert(binary, "missing selected Lua executable")
+    return binary
 end
 
 --- The LuaJIT that runs the harness, for a program the harness starts that needs its modules.
 ---@return string
 function M.luajit()
-    return assert(M.which(arg and arg[-1] or "luajit"), "missing LuaJIT executable")
+    local binary = M.which(arg and arg[-1] or "luajit")
+    assert(binary, "missing LuaJIT executable")
+    return binary
 end
 
 ---@return string
 function M.nvim()
     local binary = os.getenv("LIBTMUX_TEST_NVIM") or M.which("nvim")
-    return assert(binary, "missing Neovim integration executable")
+    assert(binary, "missing Neovim integration executable")
+    return binary
 end
 
 --- A release written as tmux reports it, as major, minor and the letter after them.
@@ -114,6 +119,7 @@ end
 ---@class harness.Fixture
 ---@field binary string
 ---@field env table<string, string>
+---@field sandbox_directory string
 ---@field path? string
 ---@field socket? string
 ---@field server_pid? integer
@@ -133,8 +139,8 @@ function M.new(opts)
             uv.os_unsetenv(name)
         end
     end
-    sandbox_host.check()
     return setmetatable({
+        sandbox_directory = sandbox_host.check(),
         binary = M.tmux(),
         env = M.environment(opts and opts.env),
         pane_pids = {},
@@ -240,8 +246,8 @@ end
 --- Starts the server with one session, "fixture", whose pane runs cat.
 function Fixture:open()
     assert(not self.path, "tmux fixture cannot be entered twice")
-    -- /tmp keeps Unix socket names short even with a long checkout or TMPDIR.
-    self.path = fs.mkdtemp("libtmux-lua-")
+    -- The sandbox owner can still find the socket if this worker exits during a test.
+    self.path = fs.mkdtemp("f-", self.sandbox_directory)
     self.socket = self.path .. "/tmux.sock"
     local ok, failure = pcall(function()
         local result = self:run(

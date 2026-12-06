@@ -387,9 +387,9 @@ Plain Lua cannot change its environment, so `tests/run.lua` only checks: it
 exits with status 2 unless a parent made the sandbox. Run unit suites through
 `scripts/check/check.lua`.
 
-The directory goes under `TMPDIR`, or under `/tmp` when `TMPDIR` is too long for
-a socket path, so keep `TMPDIR` short. The fixture's own directories stay under
-`/tmp`. At exit, the process that made the sandbox fails the run if a socket is
+The sandbox goes under `TMPDIR`, or under `/tmp` when `TMPDIR` is too long for
+a socket path. The fixture creates its directory inside that sandbox. At exit,
+the process that made the sandbox fails the run if a socket is
 left anywhere in the sandbox, even when every test passed, whether tmux chose it
 for a command that named none or a test named it with `-S`. It stops each server
 with `tmux -S <socket> kill-server`, then connects to confirm nothing answers. A

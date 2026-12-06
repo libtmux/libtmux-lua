@@ -43,16 +43,19 @@ local function directory_problem(directory)
     end
 end
 
---- Raises unless this process's environment is a sandbox that exists and is this user's.
+--- Returns this process's sandbox directory after checking that it exists and is this user's.
+---@return string
 function M.check()
+    local directory = os.getenv("TMUX_TMPDIR")
     local found = sandbox.violations(os.getenv)
     if #found == 0 then
-        local problem = directory_problem(assert(os.getenv("TMUX_TMPDIR")))
+        local problem = directory_problem(assert(directory))
         found = problem and { problem } or {}
     end
     if #found > 0 then
         refuse(table.concat(found, "; "))
     end
+    return assert(directory)
 end
 
 ---@param env table<string, string>
@@ -187,7 +190,8 @@ end
 --- after kill-server returns, so the connection is retried until it fails or the wait runs out.
 local function stop(target, tmux, wait)
     local proc = require("support.proc")
-    pcall(proc.run, { tmux, "-N", "-S", target, "kill-server" }, {
+    -- kill-server never starts a server. The older refusal lanes do not accept -N.
+    pcall(proc.run, { tmux, "-S", target, "kill-server" }, {
         env = M.scrub(proc.environment()),
         timeout = 5,
         stdin = "",
@@ -266,7 +270,7 @@ function M.run(body)
         local released = M.release(directory)
         if #released.leaked > 0 then
             io.stderr:write(M.describe(released, directory), "\n")
-            return 1
+            return code == 0 and 1 or code
         end
     end
     return code
