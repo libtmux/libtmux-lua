@@ -13,6 +13,10 @@ M.ARTIFACTS = {
         "linux-x64",
         "e9235d2d72ef55bc41cf8c99cda2ed64777682024b4bb81f5dea425060c5cbb8",
     },
+    ["Linux aarch64"] = {
+        "linux-arm64",
+        "abd2572e8fc929dc838a81ffb8473c5bce0bf39bfe8edb4b120b3b623176ce83",
+    },
     ["Darwin arm64"] = {
         "darwin-arm64",
         "0bc077f4447f076b4c92c14e9fd303f5b569eda2ec74b4dca2b55f75fae2e90c",

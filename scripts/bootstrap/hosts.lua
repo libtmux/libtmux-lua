@@ -8,23 +8,35 @@ local shell = require("support.shell")
 
 local M = {}
 
--- v0.10.x checksum assets and v0.11+ release asset digests, all for Linux x86_64.
+-- v0.10.x checksum assets and v0.11+ release asset digests.
 M.RELEASES = {
     ["0.10.0"] = {
-        "nvim-linux64",
-        "be1f0988d0de71c375982b87b86cd28d2bab35ece8285abe3b0aac57604dfc5a",
+        ["Linux x86_64"] = {
+            "nvim-linux64",
+            "be1f0988d0de71c375982b87b86cd28d2bab35ece8285abe3b0aac57604dfc5a",
+        },
     },
     ["0.10.4"] = {
-        "nvim-linux-x86_64",
-        "95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f",
+        ["Linux x86_64"] = {
+            "nvim-linux-x86_64",
+            "95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f",
+        },
     },
     ["0.11.7"] = {
-        "nvim-linux-x86_64",
-        "38a7c6317f94503841096c00e8fde05ef04b9472fc9d7d62b6e033cecd6f7991",
+        ["Linux x86_64"] = {
+            "nvim-linux-x86_64",
+            "38a7c6317f94503841096c00e8fde05ef04b9472fc9d7d62b6e033cecd6f7991",
+        },
     },
     ["0.12.5"] = {
-        "nvim-linux-x86_64",
-        "bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875",
+        ["Linux x86_64"] = {
+            "nvim-linux-x86_64",
+            "bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875",
+        },
+        ["Linux aarch64"] = {
+            "nvim-linux-arm64",
+            "1aa5ca085249580ae0f91eb14f27ec0919773ff2d99a163d03f3d6c21ac29725",
+        },
     },
 }
 
@@ -97,8 +109,13 @@ end
 
 ---@param version string
 ---@param check_only boolean
-function M.bootstrap(version, check_only)
-    local flavor, checksum = M.RELEASES[version][1], M.RELEASES[version][2]
+---@param host string
+function M.bootstrap(version, check_only, host)
+    local artifact = M.RELEASES[version][host]
+    if not artifact then
+        error(("No pinned Neovim %s bootstrap artifact for %s"):format(version, host), 0)
+    end
+    local flavor, checksum = artifact[1], artifact[2]
     local asset = flavor .. ".tar.gz"
     local url = ("https://github.com/neovim/neovim/releases/download/v%s/%s"):format(version, asset)
     local source = repo.root .. "/.cache/source/nvim-" .. version
@@ -124,7 +141,7 @@ function M.bootstrap(version, check_only)
     end
     local expected = {
         version = version,
-        platform = "Linux-x86_64",
+        platform = host:gsub(" ", "-"),
         artifact_url = url,
         artifact_sha256 = checksum,
     }
@@ -158,7 +175,7 @@ function M.bootstrap(version, check_only)
                 error("Neovim " .. version .. " executable changed since installation", 0)
             end
         end
-        local host = M.probe(executable, version)
+        local report = M.probe(executable, version)
         local result = json.object({
             "version",
             "platform",
@@ -172,7 +189,7 @@ function M.bootstrap(version, check_only)
             artifact_url = url,
             artifact_sha256 = checksum,
             executable_sha256 = executable_hash,
-            host = host,
+            host = report,
         })
         if installed then
             files.write(receipt, json.encode(result, 2) .. "\n")
@@ -202,13 +219,10 @@ function M.main(versions, check_only)
         end
     end
     local host = shell.check({ "uname", "-sm" }):match("^(.-)%s*$")
-    if host ~= "Linux x86_64" then
-        error("No pinned Neovim bootstrap artifact for this host; matrix cell remains untested", 0)
-    end
     local failures, started = 0, os.time()
     for _, version in ipairs(versions) do
         local cell_started = os.time()
-        local ok, report = pcall(M.bootstrap, version, check_only)
+        local ok, report = pcall(M.bootstrap, version, check_only, host)
         if ok then
             report.executable = repo.root .. "/.cache/toolchains/nvim-" .. version .. "/bin/nvim"
             report.status = "READY"
