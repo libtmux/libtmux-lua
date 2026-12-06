@@ -78,6 +78,8 @@ Notable changes to `libtmux`.
   or keys to its pane before waiting for it to finish. (#107)
 - The Lua API reference keeps names such as `libtmux.NamedLayout` in field
   and return types.
+- Docs: the Lua API export uses original source lines and records SHA-256
+  digests for its Lua inputs. (#113)
 
 ## 0.1.1-1 (2026-11-01)
 

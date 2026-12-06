@@ -9,6 +9,10 @@ the READMEs quote what the gates run.
 | `readmes` | Checks each README's logo block, that every Lua block is an example or excerpt of a file the gates run, console output against the examples manifest, prose length and links. |
 | `delete-preview --bucket NAME --pr NUMBER` | Removes one closed pull request's preview, `en/lua/pr-NUMBER/`, from the site bucket with `aws s3 rm`. It refuses a number that is not all digits before it runs anything. |
 
+Declaration ranges refer to the original Lua files. `api.json` records the
+staged Lua files' repository-relative paths and original SHA-256 digests in
+`source.files`, sorted by path.
+
 ## Who runs it
 
 - The `types` gate runs `export --check`; the `docs` gate runs `readmes`.
