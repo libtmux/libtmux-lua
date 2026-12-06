@@ -2,6 +2,7 @@
 local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
+local repo = require("support.repo")
 local runtime = require("support.runtime")
 local shell = require("support.shell")
 
@@ -272,6 +273,35 @@ end
 function M.release_tag(version)
     local source, revision = M.identity(version)
     return revision == 1 and "v" .. source or "rocks/" .. version
+end
+
+--- Whether the candidate still needs a pre-tag rehearsal.
+---@param root string
+---@return boolean
+function M.candidate_pending(root)
+    local ref = "refs/tags/" .. M.release_tag(M.candidate(root))
+    local proc = require("support.proc")
+    local options = repo.git_options(root)
+    local env = proc.environment()
+    for _, name in ipairs(options.unset) do
+        env[name] = nil
+    end
+    local lookup = proc.run(
+        { "git", "show-ref", "--exists", ref },
+        { cwd = options.cwd, env = env, timeout = 5 }
+    )
+    if lookup.signal ~= 0 or lookup.timed_out or (lookup.code ~= 0 and lookup.code ~= 2) then
+        local detail = lookup.stderr:gsub("%s+$", "")
+        refuse(
+            ("cannot check candidate tag %s (exit %d, signal %d): %s"):format(
+                ref,
+                lookup.code,
+                lookup.signal,
+                detail
+            )
+        )
+    end
+    return lookup.code == 2
 end
 
 --- Checks that retained artifacts are the ones the validated release job made.

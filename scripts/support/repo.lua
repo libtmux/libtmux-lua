@@ -24,6 +24,28 @@ if root:sub(1, 1) ~= "/" then
 end
 M.root = root
 
+-- A Git command in a chosen checkout must use its own index, refs and object store.
+-- Keep the caller's Git configuration, including hook and transport restrictions.
+---@param directory string
+function M.git_options(directory)
+    return {
+        cwd = directory,
+        unset = {
+            "GIT_DIR",
+            "GIT_COMMON_DIR",
+            "GIT_WORK_TREE",
+            "GIT_IMPLICIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_NAMESPACE",
+            "GIT_SHALLOW_FILE",
+            "GIT_GRAFT_FILE",
+            "GIT_REPLACE_REF_BASE",
+        },
+    }
+end
+
 -- The rock tree is named for the LuaJIT build, so another build finds no rocks.
 function M.use_rocks()
     local jit = assert(package.loaded.jit or require("jit"), "scripts run under LuaJIT")

@@ -3,6 +3,7 @@
 --
 --   luajit scripts/release/main.lua prepare [VERSION] [--check]
 --   luajit scripts/release/main.lua changelogs
+--   luajit scripts/release/main.lua candidate-pending --github-output FILE
 --   luajit scripts/release/main.lua verify --event FILE --commit SHA [--artifacts DIR]
 --   luajit scripts/release/main.lua upload --artifacts DIR
 --   luajit scripts/release/main.lua github-release --tag TAG --artifacts DIR --bundle FILE
@@ -29,6 +30,8 @@ local prepare = cli:command("prepare", "Update candidate metadata and release no
 prepare:argument("version", "explicit LuaRocks version, including the revision"):args("?")
 prepare:flag("--check", "report drift without changing files")
 cli:command("changelogs", "Check that libtmux keeps its changelog.")
+local pending = cli:command("candidate-pending", "Check whether the candidate needs a rehearsal.")
+pending:option("--github-output", "GitHub Actions step output file"):count(1)
 local verify = cli:command("verify", "Check publication guards without uploading.")
 verify:option("--event", "GitHub tag-push event JSON"):count(1)
 verify:option("--commit", "exact commit validated by the workflow"):count(1)
@@ -53,6 +56,9 @@ local ok, failure = pcall(function()
             error("every rock needs a changelog:\n" .. table.concat(failures, "\n"), 0)
         end
         print("PASS libtmux keeps a changelog")
+    elseif arguments.target == "candidate-pending" then
+        local needs_rehearsal = release.candidate_pending(root)
+        files.append(arguments.github_output, ("pending=%s\n"):format(tostring(needs_rehearsal)))
     elseif arguments.target == "verify" then
         release.verify_release(
             root,

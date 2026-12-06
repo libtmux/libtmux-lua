@@ -569,6 +569,40 @@ function M.test_a_matrix_cell_names_the_ref_the_tmux_action_builds()
     test.assertTrue(has(CI, "ref: ${{ matrix.client }}"))
 end
 
+function M.test_ci_rehearses_pending_candidates_and_packages_tag_pushes()
+    local validation = split_jobs(CI).validate
+    test.assertStrContains(validation, "fetch-depth: 0")
+    local steps = {}
+    for _, step in ipairs(steps_of(validation)) do
+        local name = step:match("^      %- name: ([^\n]+)")
+        if name then
+            steps[name] = step
+        end
+    end
+    local tag_push = "github.event_name == 'push' && github.ref_type == 'tag'"
+    local current = "matrix.name == 'Outer current' && "
+    local pending =
+        assert(steps["Check for a pending release candidate"], "CI has no candidate check")
+    test.assertStrContains(pending, "id: candidate")
+    test.assertStrContains(pending, "if: " .. current .. "!(" .. tag_push .. ")")
+    test.assertStrContains(pending, 'candidate-pending --github-output "$GITHUB_OUTPUT"')
+    local rehearsal = steps["Package the release candidate"]
+    test.assertStrContains(rehearsal, "id: rehearsal")
+    test.assertStrContains(rehearsal, "if: steps.candidate.outputs.pending == 'true'")
+    test.assertStrContains(rehearsal, '--release --lua "$TEST_LUA" --output dist')
+    local publication = steps["Package the release candidate for a public tag"]
+    test.assertStrContains(publication, "id: public-rock")
+    test.assertStrContains(publication, "if: " .. current .. tag_push)
+    test.assertStrContains(publication, '--release --lua "$TEST_LUA" --output dist --public-tag')
+    test.assertStrContains(steps["Verify the release event"], "if: " .. current .. tag_push)
+    local artifact = steps["Retain release candidate"]
+    test.assertStrContains(
+        artifact,
+        "if: steps.rehearsal.outcome == 'success' || steps.public-rock.outcome == 'success'"
+    )
+    test.assertStrContains(artifact, "if-no-files-found: error")
+end
+
 local SESSION = "mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24"
 local MUTATIONS = {
     {
