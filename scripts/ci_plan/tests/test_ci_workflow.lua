@@ -652,7 +652,11 @@ function M.test_ci_rehearses_pending_candidates_and_packages_tag_pushes()
     local validation = split_jobs(CI).validate
     test.assertStrContains(
         validation,
-        "fetch-depth: ${{ matrix.name == 'Outer current' && 0 || 1 }}"
+        "fetch-depth: ${{ matrix.name == 'Outer current' && '0' || '1' }}"
+    )
+    test.assertStrContains(
+        validation,
+        "fetch-tags: ${{ matrix.name == 'Outer current' || matrix.gate == 'docs-static' }}"
     )
     local steps = {}
     for _, step in ipairs(steps_of(validation)) do
