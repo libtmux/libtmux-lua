@@ -1,6 +1,7 @@
 -- Export the public LuaLS model, the source guides and the examples as deterministic JSON, for
 -- the documentation site to render.
 local api_examples = require("docs.api_examples")
+local release = require("release.release")
 local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
@@ -179,29 +180,16 @@ end
 ---@param source string
 ---@return table
 function M.rock_metadata(source)
-    local specs = {}
-    for _, name in ipairs(fs.list(source .. "/rockspecs")) do
-        if name:match("^libtmux%-.*%.rockspec$") then
-            specs[#specs + 1] = name
-        end
-    end
-    if #specs == 0 then
-        fail("could not find libtmux rockspec")
-    end
-    local release = specs[#specs]
-    for _, name in ipairs(specs) do
-        if not name:find("-scm-", 1, true) then
-            release = name
-            break
-        end
-    end
+    local candidate = release.candidate(source)
+    local source_tag = "v" .. release.identity(candidate)
+    local spec = "rockspecs/libtmux-" .. candidate .. ".rockspec"
     local version, tag
-    for _, line in ipairs(read_lines(source .. "/rockspecs/" .. release)) do
+    for _, line in ipairs(read_lines(source .. "/" .. spec)) do
         version = version or line:match('^version = "([^"]+)"')
         tag = tag or line:match('^%s+tag = "([^"]+)"')
     end
-    if not version or not tag then
-        fail("could not read rock version and source tag")
+    if version ~= candidate or tag ~= source_tag then
+        fail(spec .. " must declare version " .. candidate .. " and source tag " .. source_tag)
     end
     return { name = "libtmux", version = version, source_tag = tag }
 end
