@@ -52,6 +52,10 @@ compiler, the interpreter at `PATH` and `luarocks`. `--tmux`, `--client` and
 `--nvim` add a tool each, and an empty path skips it. It stops at the first
 command that fails or runs past `TIMEOUT` in `identity.lua`.
 
+`log FILE -- COMMAND [ARG ...]` streams the command's stdout and stderr to
+the job log and writes the same bytes to FILE for the diagnostics artifact.
+It returns the command's exit status.
+
 ## Scopes
 
 - `edges`: the default for a push, a pull request and a dispatch. The unit
