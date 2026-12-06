@@ -2,6 +2,7 @@ local utf8 = require("libtmux._internal.text").valid_utf8
 local errors = require("libtmux._internal.error")
 local fields = require("libtmux._internal.fields")
 local execution = require("libtmux._internal.execution")
+local MAX_DELAY = require("libtmux._internal.runtime").MAX_TIMER_DELAY
 local identity = require("libtmux._internal.identity")
 local process = require("libtmux._internal.process")
 local domain = require("libtmux._internal.domain")
@@ -598,7 +599,7 @@ end
 ---@class libtmux.WaitTextOptions
 ---@field interval? number Milliseconds between reads, from 1; defaults to 100.
 ---@field timeout? number Milliseconds from the call; expiry returns `deadline_exceeded`.
----@field deadline? number Absolute time on the runtime driver clock.
+---@field deadline? number Absolute time on the driver clock. The earlier limit ends the wait.
 
 ---@class libtmux.TextWait
 ---@field text string The visible screen that matched.
@@ -650,7 +651,6 @@ end
 
 local WAIT_INTERVAL = 100
 local WAIT_OPTIONS = { interval = true, timeout = true, deadline = true }
-local MAX_DELAY = 2147483647
 local GONE = { "no server running", "error connecting to", "server exited unexpectedly" }
 
 local marker_count = 0
@@ -711,15 +711,6 @@ local function wait_arguments(text, options)
     if not finite(interval) or interval < 1 or interval > MAX_DELAY then
         return invalid("interval must be a number of milliseconds from 1")
     end
-    if
-        options.timeout ~= nil
-        and (not finite(options.timeout) or options.timeout < 0 or options.timeout > MAX_DELAY)
-    then
-        return invalid("timeout must be from 0 to 2147483647 milliseconds")
-    end
-    if options.deadline ~= nil and not finite(options.deadline) then
-        return invalid("deadline must be a finite driver-clock time in milliseconds")
-    end
     return {
         text = text,
         interval = interval,
@@ -772,20 +763,16 @@ function M.wait_for_text(state, owned, text, options)
     if not arguments then
         return rejected(argument_error)
     end
+    local deadline, deadline_error = rt:_deadline(arguments.timeout, arguments.deadline)
+    if deadline_error then
+        return rejected(failure("invalid_argument", deadline_error, kind))
+    end
     local ref, current_error = current(state, owned, kind)
     if not ref then
         return rejected(current_error)
     end
     local driver = rt._driver
-    local deadline = arguments.deadline
-    if arguments.timeout ~= nil then
-        deadline = driver.now() + arguments.timeout
-    end
-    if deadline ~= nil and deadline - driver.now() > MAX_DELAY then
-        return rejected(
-            failure("invalid_argument", "deadline is more than 2147483647 ms away", kind)
-        )
-    end
+    local process_options = deadline and { deadline = deadline } or nil
     local function ended(reason, message, seen)
         local details = { operation = "pane." .. kind, effect = "not_sent", reason = reason }
         if seen ~= nil then
@@ -900,10 +887,6 @@ function M.wait_for_text(state, owned, text, options)
                     return expire()
                 end
                 local marker = wait_marker()
-                local process_options
-                if deadline ~= nil then
-                    process_options = { timeout = deadline - driver.now() }
-                end
                 reads = reads + 1
                 local call = execution.group(rt, state.bound, {
                     { "capture-pane", "-p", "-J", "-t", ref.id },

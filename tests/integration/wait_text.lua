@@ -76,7 +76,10 @@ local function work(runtime)
     end
     local function expect_error(request, code)
         local value, err = request:await()
-        assert(value == nil and err and err.code == code, describe(err))
+        assert(
+            value == nil and err and err.code == code,
+            "expected " .. code .. ", got " .. describe(err)
+        )
         return err
     end
     must(server:new_session({ name = "keepalive", argv = { "/bin/cat" } }):await())
@@ -299,6 +302,34 @@ exec /bin/cat
         -- A valid call with the same shape succeeds.
         local found = must(pane:wait_for_text("VALID", { interval = 5 }):await())
         assert(found.matched_at_entry == true)
+    elseif case == "combined_deadlines" then
+        local pane, id = program({ lua, script, "stay", "VALID" })
+        settle(id, "VALID")
+        for _, deadline in ipairs({ "soon", 1e15 }) do
+            expect_error(pane:wait_for_text("VALID", { deadline = deadline }), "invalid_argument")
+            expect_error(
+                pane:wait_for_text("VALID", { deadline = deadline, timeout = 750 }),
+                "invalid_argument"
+            )
+        end
+        for _, options in ipairs({
+            { deadline = now() - 1 },
+            { deadline = now() - 1, timeout = 750 },
+            { deadline = now() + 750, timeout = 0 },
+        }) do
+            expect_error(pane:wait_for_text("VALID", options), "deadline_exceeded")
+        end
+        for _, options in ipairs({
+            { deadline = now() + 40, timeout = 10000 },
+            { deadline = now() + 10000, timeout = 40 },
+        }) do
+            local started = now()
+            expect_error(pane:wait_for_text("NEVER", options), "deadline_exceeded")
+            assert(now() - started < 1000, "the later limit extended the wait")
+        end
+        local found =
+            must(pane:wait_for_text("VALID", { deadline = now() + 750, timeout = 750 }):await())
+        assert(found.matched_at_entry)
     elseif case == "close" then
         local pane, id = program({ lua, script, "stay", "EARLIER" })
         settle(id, "EARLIER")

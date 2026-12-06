@@ -1,7 +1,7 @@
 local composition = require("libtmux._internal.batch")
 local errors = require("libtmux._internal.error")
 local process = require("libtmux._internal.process")
-local MAX_INPUT_BYTES, MAX_TIMER_DELAY = 16 * 1024 * 1024, 2147483647
+local MAX_INPUT_BYTES = 16 * 1024 * 1024
 local M = {}
 
 local function plain(value)
@@ -55,29 +55,10 @@ local function prepare(runtime, commands, options, empty)
     if not configured then
         return nil, err
     end
-    local opts, deadline = configured.options, configured.options.deadline
-    local now = runtime._driver.now()
-    if opts.timeout ~= nil then
-        if
-            type(opts.timeout) ~= "number"
-            or opts.timeout ~= opts.timeout
-            or opts.timeout < 0
-            or opts.timeout > MAX_TIMER_DELAY
-        then
-            return nil, failure("invalid_options", "process timeout exceeds its portable range")
-        end
-        deadline = now + opts.timeout
-    end
-    if
-        deadline ~= nil
-        and (
-            type(deadline) ~= "number"
-            or deadline ~= deadline
-            or math.abs(deadline) == math.huge
-            or deadline - now > MAX_TIMER_DELAY
-        )
-    then
-        return nil, failure("invalid_options", "process deadline exceeds its portable range")
+    local opts = configured.options
+    local _, deadline_error = runtime:_deadline(opts.timeout, opts.deadline)
+    if deadline_error then
+        return nil, failure("invalid_options", deadline_error)
     end
     local copied, argc, bytes = {}, 0, configured.bytes - #"tmux"
     for index = 1, count do

@@ -34,6 +34,9 @@ Notable changes to `libtmux`.
   newly started private daemon when it can be reached. (#132)
 - Runtime: Pending pane waits, batches and format-watch teardown can
   continue with one public completion callback slot. (#137)
+- Runtime: Requests reject invalid `timeout` or `deadline` values even when
+  the other value is valid. When both are valid, the earlier limit applies.
+  (#134)
 
 ## 0.1.1-1 (2026-11-01)
 

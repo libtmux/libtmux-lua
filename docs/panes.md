@@ -95,15 +95,14 @@ local found = must(pane:wait_for_text("build ok", { timeout = 5000 }):await())
 Options:
 
 - `interval`: milliseconds between reads, from 1; default 100.
-- `timeout`: milliseconds from the call. Expiry cancels the Request with
-  `deadline_exceeded`.
-- `deadline`: an absolute time on the runtime driver's clock.
+- `timeout`: a number from 0 to 2,147,483,647 milliseconds from the call.
+- `deadline`: a finite time on the runtime driver's clock, at most
+  2,147,483,647 milliseconds in the future.
 
-Without `timeout` or `deadline`, the wait runs until it matches, the pane or
-server ends, or you call `:cancel(reason)`. An unknown option, empty or
-non-string text, a non-plain options table, an `interval` below 1, or a
-`timeout` or `deadline` more than 2,147,483,647 ms away returns
-`invalid_argument`.
+When you supply both limits, the earlier one ends the wait. An expired limit
+returns `deadline_exceeded` before the first read. Invalid options or empty
+or non-string text return `invalid_argument`. With no time limit, the wait
+ends on a match, disappearance, or cancellation.
 
 What matches:
 

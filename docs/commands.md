@@ -94,7 +94,8 @@ capacity can lower it.
   contain it.
 - Process options: `stdin`, `cwd`, explicit `env` entries, `timeout`,
   monotonic `deadline`, `max_output_bytes` (1 MiB), `drain_timeout` (250 ms)
-  and `kill_timeout` (100 ms). Timeouts apply to the client operation.
+  and `kill_timeout` (100 ms). Timeouts apply to the client operation. When
+  both `timeout` and `deadline` are supplied, the earlier one applies.
 - Output over the limit is reported with byte counts and truncation metadata,
   never silently kept. Output limits and runtime byte admission are separate.
 - Never retry a mutation automatically, especially after an `unknown` effect.

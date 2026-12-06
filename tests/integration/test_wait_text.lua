@@ -125,6 +125,13 @@ register("match_wins_over_a_pane_the_hook_killed", "matcher_first", nil, functio
     end
 end)
 register("options_are_validated", "validation")
+register(
+    "combined_deadlines_validate_both_and_use_the_earlier_limit",
+    "combined_deadlines",
+    nil,
+    nil,
+    4
+)
 register("runtime_close_leaves_no_timer_or_pin_directory", "close", nil, nil, 3)
 register("printing_hook_output_joins_the_text", "hook_output", nil, function(f)
     local version = f:version()
