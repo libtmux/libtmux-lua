@@ -46,7 +46,7 @@ function M.main(groups, lua_name, luarocks)
             error("Unknown rock group: " .. group, 0)
         end
     end
-    local lua = runtime.identify(lua_name or "lua")
+    local lua = runtime.identify(lua_name or "lua", shell.run)
     local base = M.base(lua, luarocks or "luarocks")
     local env = { unset = runtime.LUA_VARIABLES, cwd = repo.root }
     local started = os.time()
