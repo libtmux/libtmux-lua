@@ -18,6 +18,19 @@ local options = {
 }
 
 local function work(runtime)
+    if mode == "owned_refuse" or mode == "scoped_refuse" then
+        local start = {
+            binary = assert(os.getenv("TMUX_BIN")),
+            config = assert(os.getenv("LIBTMUX_OWNED_CONFIG")),
+        }
+        local request = mode == "owned_refuse" and runtime:start_server(start)
+            or runtime:with_server(start, function()
+                error("with_server invoked the body for a refused daemon", 0)
+            end)
+        local owned, err = request:await()
+        assert(owned == nil and err.code == "unsupported_version", tostring(err))
+        return mode .. " passed"
+    end
     if mode:match("^fence_") then
         -- Print the argv this library would run; the caller executes it.
         local command = require("libtmux._internal.command")

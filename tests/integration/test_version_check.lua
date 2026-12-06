@@ -1,7 +1,10 @@
 -- The version check reads the daemon's own version without firing user hooks.
 local test = require("luaunit")
 local child = require("tests.support.child")
+local files = require("support.files")
 local fixture = require("tests.support.fixture")
+local fs = require("support.fs")
+local sandbox_host = require("tests.support.sandbox_host")
 local M = {}
 
 local DEADLINE = 3
@@ -156,6 +159,72 @@ fixture.each_host(M, "version_check_fires_no_hooks_and_refusal_has_no_effects", 
             test.assertEquals(state(f), before)
         end
     end)
+end)
+
+local function refused_start(host, mode)
+    fixture.with(function(f)
+        if supported(f:version()) then
+            test.skip("this case needs a daemon below the supported floor")
+        end
+        local config, receipt = f.path .. "/owned.conf", f.path .. "/owned-peer"
+        local sandbox = assert(os.getenv("TMUX_TMPDIR"))
+        -- A daemon can answer even after its constructor lost the handle.
+        files.write(
+            config,
+            "new-session -d -s refused-peer /bin/cat\n"
+                .. [[run-shell 'echo #{pid} "$TMUX_TMPDIR/tmux.sock" > "$LIBTMUX_OWNED_RECEIPT"']]
+                .. "\n"
+        )
+        local ok, failure = pcall(f.program, f, host, "version_check", {
+            LIBTMUX_VERSION_CHECK_CASE = mode,
+            LIBTMUX_OWNED_CONFIG = config,
+            LIBTMUX_OWNED_RECEIPT = receipt,
+            TMPDIR = sandbox,
+        }, { timeout = 15 })
+        test.assertTrue(fs.is_file(receipt), ok and "missing daemon receipt" or tostring(failure))
+        local pid, socket = files.read(receipt):match("^(%d+) (.+)\n$")
+        pid = assert(tonumber(pid), "tmux did not report the daemon it started")
+        local directory = assert(socket:match("^(.+)/tmux%.sock$"))
+        local parent = directory:match("^(.+)/libtmux%-%w+$")
+        test.assertTrue(parent == sandbox or parent == "/tmp", socket)
+        local retired = child.pump(function()
+            return not child.alive(pid)
+        end, 0.25)
+        if not retired and sandbox_host.answering(socket) then
+            local opts = { env = f.env, timeout = DEADLINE }
+            local peer = child.run({
+                f.binary,
+                "-S",
+                socket,
+                "display-message",
+                "-p",
+                "#{pid}",
+            }, opts)
+            test.assertEquals(tonumber(peer.stdout), pid, "the refused socket changed owners")
+            child.run({ f.binary, "-S", socket, "kill-server" }, opts)
+            test.assertTrue(
+                child.pump(function()
+                    return not child.alive(pid)
+                end, DEADLINE),
+                "the test could not retire the refused daemon"
+            )
+        end
+        test.assertTrue(retired, "the original daemon survived refusal")
+        test.assertFalse(sandbox_host.answering(socket))
+        test.assertNil(fs.stat(directory), "refusal left its directory")
+        test.assertEquals(f:try("has-session", "-t", "fixture").code, 0)
+        if not ok then
+            error(failure, 0)
+        end
+        test.assertStrContains(failure.stdout, mode .. " passed")
+    end)
+end
+
+fixture.each_host(M, "refused_owned_start_retires_its_daemon", function(host)
+    refused_start(host, "owned_refuse")
+end)
+fixture.each_host(M, "refused_scoped_start_retires_its_daemon", function(host)
+    refused_start(host, "scoped_refuse")
 end)
 
 -- No second copy of the grammar: bare -rc is accepted, -master and -dev are not.

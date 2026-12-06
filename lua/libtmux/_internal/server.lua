@@ -810,8 +810,8 @@ local function probe(uv, path, callback)
     end
 end
 
--- Runs `tmux -S path -N kill-server` and reports when the client has exited,
--- killing a client that outlasts the timeout. -N keeps a missing daemon missing.
+-- kill-server never starts a daemon. Use it without -N so cleanup also works
+-- after an older client started a daemon the connection refused.
 local function run_kill_server(state, path, callback)
     local done, handle, cancel = false, nil, nil
     local function finish(err)
@@ -828,7 +828,7 @@ local function run_kill_server(state, path, callback)
         callback(err)
     end
     local ok, spawned, message = pcall(state.uv.spawn, state.binary, {
-        args = { "-S", path, "-N", "kill-server" },
+        args = { "-S", path, "kill-server" },
         env = state.env,
     }, function()
         finish(nil)
