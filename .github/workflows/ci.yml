@@ -278,7 +278,7 @@ jobs:
     name: required
     needs: [plan, validate]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -289,6 +289,8 @@ jobs:
             scripts
             .tool-versions
       - uses: ./.github/actions/lua-tools
+        with:
+          luajit-cache-suffix: ${{ github.event_name == 'pull_request' && '-slim' || '' }}
       - name: Require every planned job
         env:
           NEEDS: ${{ toJSON(needs) }}

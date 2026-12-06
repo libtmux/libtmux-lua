@@ -8,6 +8,10 @@ inputs:
     description: Rock groups for scripts/bootstrap/bootstrap.lua, such as dev or dev live lint.
     required: false
     default: dev
+  luajit-cache-suffix:
+    description: Optional suffix for LuaJIT caches on a different runner image.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -20,7 +24,7 @@ runs:
         path: |
           .cache/source/luajit
           .cache/toolchains/luajit-2.1
-        key: tool-luajit-${{ runner.os }}-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}
+        key: tool-luajit-${{ runner.os }}${{ inputs.luajit-cache-suffix }}-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}
     - name: Build LuaJIT
       shell: bash
       run: lua scripts/bootstrap/bootstrap.lua runtimes luajit

@@ -533,6 +533,43 @@ function M.test_the_workflows_follow_the_plan()
     test.assertEquals(all_problems(CI, PUBLISH), {})
 end
 
+function M.test_only_the_pull_request_reporter_selects_slim()
+    local jobs = split_jobs(CI)
+    test.assertEquals(
+        field(jobs.required, "runs-on"),
+        "${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-24.04' }}"
+    )
+    test.assertEquals(field(jobs.plan, "runs-on"), "ubuntu-24.04")
+    test.assertEquals(field(jobs.validate, "runs-on"), "${{ needs.plan.outputs.os }}")
+    test.assertEquals(field(split_jobs(PUBLISH).luarocks, "runs-on"), "ubuntu-24.04")
+end
+
+function M.test_the_slim_reporter_has_a_separate_luajit_cache()
+    local action = files.read(repo.root .. "/.github/actions/lua-tools/action.yml")
+    test.assertEquals(action:match("\n  luajit%-cache%-suffix:\n.-\n    default: ([^\n]+)"), "''")
+    local cache = assert(action:match("\n    %- uses: actions/cache@[^\n]+\n(.-)\n    %- "))
+    test.assertStrContains(
+        cache,
+        "        path: |\n          .cache/source/luajit\n          .cache/toolchains/luajit-2.1\n"
+    )
+    test.assertFalse(has(cache, "restore-keys"), "the LuaJIT cache requires its exact key")
+    test.assertStrContains(
+        cache,
+        "tool-luajit-${{ runner.os }}${{ inputs.luajit-cache-suffix }}-"
+            .. "${{ hashFiles('scripts/bootstrap/runtimes.lua') }}"
+    )
+    local jobs = split_jobs(CI)
+    test.assertStrContains(
+        jobs.required,
+        "      - uses: ./.github/actions/lua-tools\n        with:\n"
+            .. "          luajit-cache-suffix: "
+            .. "${{ github.event_name == 'pull_request' && '-slim' || '' }}"
+    )
+    for _, workflow in ipairs({ jobs.plan, jobs.validate, PUBLISH }) do
+        test.assertFalse(has(workflow, "luajit-cache-suffix:"))
+    end
+end
+
 function M.test_the_workflow_as_written_has_no_bare_boolean()
     test.assertEquals(bare_booleans(CI), {})
 end
