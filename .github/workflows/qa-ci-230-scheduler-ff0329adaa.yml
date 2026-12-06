@@ -1,0 +1,57 @@
+name: qa-ci-230-scheduler-ff0329adaa
+on:
+  push:
+    branches: [qa-ci-230-scheduler-ff0329adaa]
+
+permissions: {}
+
+concurrency:
+  group: qa-ci-230-scheduler-ff0329adaa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        run: echo 'matrix={"include":[{"name":"wait"}]}' >> "$GITHUB_OUTPUT"
+
+  validate:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Exercise the selected test
+        env:
+          CELL: ${{ matrix.name }}
+        run: |
+          case "$CELL" in
+            fail) exit 1 ;;
+            wait) sleep 35 ;;
+            done) true ;;
+          esac
+
+  required:
+    name: required
+    needs: [plan, validate]
+    if: >-
+      always() && !(github.event_name == 'push' && github.ref == 'refs/heads/qa-ci-230-scheduler-ff0329adaa' &&
+      (needs.plan.result == 'success' || needs.plan.result == 'cancelled') &&
+      needs.validate.result == 'cancelled' && !failure())
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Read both job results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          VALIDATE: ${{ needs.validate.result }}
+        run: |
+          echo "plan=$PLAN validate=$VALIDATE"
+          test "$PLAN" = success && test "$VALIDATE" = success
