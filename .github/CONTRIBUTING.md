@@ -578,6 +578,32 @@ $ gh attestation verify libtmux-0.1.1-1.src.rock \
     --repo libtmux/libtmux-lua
 ```
 
+With `unzip` and `rsync` available, copy the verified download and a local
+rebuild of the same version to `published.src.rock` and `rebuilt.src.rock`
+in one directory. Use a filesystem that preserves permissions and symlinks.
+
+```console
+$ (
+    rock_compare=$(mktemp -d) || exit
+    trap 'rm -rf -- "$rock_compare"' EXIT
+    unset UNZIP UNZIPOPT
+    unzip -q published.src.rock -d "$rock_compare/published" &&
+        unzip -q rebuilt.src.rock -d "$rock_compare/rebuilt" &&
+        rsync --recursive --links --perms --checksum --dry-run \
+            --itemize-changes --delete \
+            "$rock_compare/published/" "$rock_compare/rebuilt/"
+  )
+```
+
+The dry run lists differences in file contents, permissions and symlink
+targets. A `*deleting` line marks a path found only in the rebuild. A match
+prints nothing. Exit status 0 means the dry run completed, even if it
+listed differences. The command removes the temporary extracts on exit.
+
+ZIP timestamps can change the archive checksum even when the extracted
+files match. The checksum and provenance checks above verify the downloaded
+archive.
+
 LuaRocks rejects a duplicate package version. Never use `--force` or move a
 published source tag. If the rockspec uploaded but its source rock did not,
 inspect the registry state and the retained artifact before doing anything
