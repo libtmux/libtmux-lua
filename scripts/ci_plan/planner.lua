@@ -195,7 +195,7 @@ function M.cell(fields)
     return json.object(CELL_KEYS, cell)
 end
 
--- What the build-tmux action is given for a table entry: a release name builds as itself, and a
+-- What libtmux/setup-tmux is given for a table entry: a release name installs as itself, and a
 -- development build is pinned to the revision the catalog recorded.
 function M.pinned_ref(manifest, version)
     return manifest.revisions[version] or version
