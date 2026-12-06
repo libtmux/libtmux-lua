@@ -28,7 +28,12 @@ if not parsed then
     io.stderr:write(cli:get_usage(), "\ncheck.lua: error: ", arguments, "\n")
     os.exit(2)
 end
-if #arguments.suites > 0 and arguments.gate ~= "unit" and arguments.gate ~= "integration" then
+if
+    #arguments.suites > 0
+    and arguments.gate ~= "unit"
+    and arguments.gate ~= "unit-all"
+    and arguments.gate ~= "integration"
+then
     io.stderr:write("check.lua: error: suite names apply only to the unit and integration gates\n")
     os.exit(2)
 end

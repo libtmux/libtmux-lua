@@ -4,7 +4,7 @@ local S = require("ci_plan.tests.plan_support")
 local test = require("luaunit")
 local cli = require("ci_plan.cli")
 local json = require("support.json")
-local NEWEST = S.NEWEST
+local OLDEST = S.OLDEST
 local copy = S.copy
 local map = S.map
 local set = S.set
@@ -74,7 +74,9 @@ function M.test_the_outputs_are_single_line_json()
     )
     test.assertEquals(json.decode(lines.matrix), json.decode(json.encode(run("push").matrix)))
     test.assertEquals(lines.expected_jobs, tostring(run("push").expected_jobs))
-    test.assertStrContains(described, "- tmux " .. NEWEST)
+    test.assertStrContains(described, "- Unit (all Lua)")
+    test.assertStrContains(described, "- tmux " .. OLDEST)
+    test.assertStrContains(described, "- Outer current")
     test.assertStrContains(described, "### CI plan: edges\n\nExpected jobs in this workflow: ")
 end
 
