@@ -6,9 +6,9 @@ local identity = require("libtmux._internal.identity")
 local fields = require("libtmux._internal.fields")
 local M = {}
 
-local function fixture(body)
+local function fixture(body, limits)
     local driver = drivers.new()
-    local rt = runtimes.new(driver, { max_active = 1 })
+    local rt = runtimes.new(driver, limits or { max_active = 1 })
     local state = { calls = {}, binds = 0 }
     local generation = assert(identity.generation({
         pid = "123",
@@ -127,6 +127,33 @@ end
 local function connect(rt)
     t.assertEquals(type(rt.connect), "function", "public connection is missing")
     return assert(rt:connect({ binary = "/bin/tmux", socket_path = "/owned/socket" }):await())
+end
+
+function M.test_public_batch_can_register_its_only_completion_slot()
+    local returned, observed
+    local calls = 0
+    fixture(function(rt, state)
+        local server = connect(rt)
+        local request = server:batch({
+            { "list-sessions", "-F", "#{q:session_name}" },
+            { "list-sessions", "-F", "#{q:session_id}" },
+        })
+        request:on_complete(function(outcomes, err)
+            t.assertNil(err, tostring(err))
+            observed, calls = outcomes, calls + 1
+        end)
+        local admitted, limit = pcall(request.on_complete, request, function() end)
+        t.assertFalse(admitted)
+        t.assertEquals(assert(limit).code, "queue_full")
+        local err
+        returned, err = request:await()
+        t.assertNil(err, tostring(err))
+        t.assertEquals(assert(returned)[1].value.stdout, "one\n")
+        t.assertEquals(returned[2].value.stdout, "$0\n")
+        t.assertEquals(#state.calls, 2)
+    end, { max_active = 1, max_callbacks = 1 })
+    t.assertIs(observed, returned)
+    t.assertEquals(calls, 1)
 end
 
 function M.test_connection_copies_options_and_invalid_snapshot_dispatches_nothing()

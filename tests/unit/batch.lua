@@ -259,7 +259,7 @@ function M.test_cancel_receipts_preserve_completed_and_never_started_outcomes()
     end
 end
 
-function M.test_task_and_callback_admission_never_silently_skips_required_work()
+function M.test_task_admission_never_silently_skips_required_work()
     for _, task_limit in ipairs({ 2, 3 }) do
         local rt, driver = fixture({ max_tasks = task_limit })
         local calls = 0
@@ -292,24 +292,33 @@ function M.test_task_and_callback_admission_never_silently_skips_required_work()
         end
         test.assertTrue(root:is_retired())
     end
+end
+
+function M.test_parallel_batch_continues_with_one_public_callback_slot()
     local rt, driver = fixture({ max_callbacks = 1 })
-    local request
+    local observed
     local task = {
         run = function()
             return "done"
         end,
     }
     local root = rt:start(function()
-        request = composition.batch(rt, { task, task, task, task }, { concurrency = 2 })
-        request:await()
+        local request = composition.batch(rt, { task, task, task, task }, { concurrency = 2 })
+        request:on_complete(function(outcomes, err)
+            test.assertNil(err)
+            observed = outcomes
+        end)
+        return request:await()
     end)
     driver:drain()
-    local results, err = request:result()
-    test.assertNil(results)
-    test.assertEquals(err.code, "queue_full")
-    test.assertEquals(err.partial.outcomes[1].status, "completed")
-    test.assertEquals(err.partial.outcomes[2].status, "completed")
-    test.assertEquals(err.partial.outcomes[3].status, "skipped")
+    local results, err = root:result()
+    test.assertNil(err)
+    results = assert(results)
+    test.assertIs(observed, results)
+    test.assertEquals(#results, 4)
+    for _, outcome in ipairs(results) do
+        test.assertEquals(outcome, { status = "completed", value = "done", effect = "completed" })
+    end
     test.assertTrue(root:is_retired())
 end
 

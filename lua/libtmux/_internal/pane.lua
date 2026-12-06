@@ -916,7 +916,7 @@ function M.wait_for_text(state, owned, text, options)
                     },
                 }, process_options)
                 inflight = call
-                call:on_complete(function(result, err)
+                local registered, registration_error = call:_on_complete(function(result, err)
                     if done or inflight ~= call then
                         return
                     end
@@ -926,6 +926,11 @@ function M.wait_for_text(state, owned, text, options)
                         finish(nil, errors.wrap(cause, "wait_failed"))
                     end
                 end)
+                if not registered then
+                    inflight = nil
+                    call:cancel(registration_error)
+                    finish(nil, registration_error)
+                end
             end
             -- The pause is one one-shot timer, cancelled with the request.
             function pause()

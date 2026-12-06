@@ -32,6 +32,8 @@ Notable changes to `libtmux`.
   prints its first prompt after input begins. (#143)
 - Runtime: A version refusal during `start_server` or `with_server` stops the
   newly started private daemon when it can be reached. (#132)
+- Runtime: Pending pane waits, batches and format-watch teardown can
+  continue with one public completion callback slot. (#137)
 
 ## 0.1.1-1 (2026-11-01)
 

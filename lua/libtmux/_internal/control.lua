@@ -129,24 +129,20 @@ local function drop_watch(watch, err)
         if not watch.owner.closed then
             watch.unsubscribe =
                 housekeeping(watch.owner, { "refresh-client", "-B", watch.subscription })
-            local accepted, cause = pcall(
-                watch.unsubscribe.on_complete,
-                watch.unsubscribe,
-                function(_, cleanup_error)
-                    if cleanup_error and not watch.owner.closed then
-                        terminate(
-                            watch.owner,
-                            failure(
-                                "connection_lost",
-                                "format subscription cleanup failed",
-                                "unknown",
-                                cleanup_error
-                            )
+            local registered, cause = watch.unsubscribe:_on_complete(function(_, cleanup_error)
+                if cleanup_error and not watch.owner.closed then
+                    terminate(
+                        watch.owner,
+                        failure(
+                            "connection_lost",
+                            "format subscription cleanup failed",
+                            "unknown",
+                            cleanup_error
                         )
-                    end
+                    )
                 end
-            )
-            if not accepted then
+            end)
+            if not registered then
                 terminate(
                     watch.owner,
                     failure(

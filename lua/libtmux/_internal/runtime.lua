@@ -283,7 +283,9 @@ function Request:_dispatch_callback(callback)
         end
         finished = true
         self._callback_count = self._callback_count - 1
-        rt._callbacks = rt._callbacks - 1
+        if not callback.internal then
+            rt._callbacks = rt._callbacks - 1
+        end
         if scope then
             scope.callbacks = scope.callbacks - 1
         end
@@ -313,17 +315,23 @@ function Request:_dispatch_callback(callback)
     end
 end
 
-function Request:on_complete(fn)
+local function register_completion(self, fn, internal)
     if type(fn) ~= "function" then
-        error(errors.new("invalid_callback", "completion callback must be a function"), 2)
+        return nil, errors.new("invalid_callback", "completion callback must be a function")
+    end
+    if internal and self._internal_callback_registered then
+        return nil, errors.new("invalid_callback", "request permits one internal completion")
     end
     local rt = self._runtime
     if rt._closing or (rt._root_scope and rt._root_scope.finished) then
-        error(errors.new("closed", "runtime completion scope has closed"), 2)
+        return nil, errors.new("closed", "runtime completion scope has closed")
     end
     local reserve = self._bytes == 0 and self._cost or 0
-    if rt._callbacks >= rt._limits.max_callbacks or rt._bytes + reserve > rt._limits.max_bytes then
-        error(errors.new("queue_full", "runtime completion callback limit reached"), 2)
+    if
+        (not internal and rt._callbacks >= rt._limits.max_callbacks)
+        or rt._bytes + reserve > rt._limits.max_bytes
+    then
+        return nil, errors.new("queue_full", "runtime completion callback limit reached")
     end
     local scope = self._owner
     if not scope or scope.finished then
@@ -333,17 +341,35 @@ function Request:on_complete(fn)
         scope = nil
     end
     rt._bytes, self._bytes = rt._bytes + reserve, self._bytes + reserve
-    rt._callbacks, self._callback_count = rt._callbacks + 1, self._callback_count + 1
+    self._callback_count = self._callback_count + 1
+    if internal then
+        self._internal_callback_registered = true
+    else
+        rt._callbacks = rt._callbacks + 1
+    end
     if scope then
         scope.callbacks = scope.callbacks + 1
     end
-    local callback = { fn = fn, scope = scope }
+    local callback = { fn = fn, scope = scope, internal = internal }
     if self._settled then
         self:_dispatch_callback(callback)
     else
         self._callbacks[#self._callbacks + 1] = callback
     end
     return self
+end
+
+-- A request can have one library continuation outside the caller's callback limit.
+function Request:_on_complete(fn)
+    return register_completion(self, fn, true)
+end
+
+function Request:on_complete(fn)
+    local registered, err = register_completion(self, fn, false)
+    if not registered then
+        error(err, 2)
+    end
+    return registered
 end
 
 function Request:_settle(value, err)
