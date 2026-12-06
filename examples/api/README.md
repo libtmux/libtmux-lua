@@ -37,7 +37,21 @@ $ lua examples/api/connect.lua
 | [capture.lua](capture.lua) | Read a completed command's output | `lua capture ready` |
 | [wait_for_text.lua](wait_for_text.lua) | Wait for text on the visible screen | `lua wait ready` |
 | [watch_pane.lua](watch_pane.lua) | Stream a pane's output over control mode (tmux 3.7 or newer) | `output: watched` |
+| [vote_counter.lua](vote_counter.lua) | Send votes and read each tally over control mode (tmux 3.7 or newer) | Three tallies ending at `yes=2 no=1` |
 | [unsupported_version.lua](unsupported_version.lua) | Handle a tmux below the minimum | `unsupported_version` and its message |
 
 The [manifest](manifest.json) ties each program to the API symbols it shows
 and its exact output.
+
+Pass your own votes to the counter. An `awk` program in the pane keeps the tally.
+Lua types each vote, presses Enter and prints the reply from the pane watch.
+
+The counter needs tmux 3.7 or newer on `PATH`. To select a particular
+build, set `TMUX_BIN` to its absolute path.
+
+```console
+$ lua examples/api/vote_counter.lua no yes no
+no -> yes=0 no=1
+yes -> yes=1 no=1
+no -> yes=1 no=2
+```

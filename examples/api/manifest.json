@@ -152,6 +152,17 @@
       "stdout": "output: watched\n"
     },
     {
+      "id": "vote_counter",
+      "symbols": [
+        "libtmux.Watch:next",
+        "libtmux.Observation:close"
+      ],
+      "file": "examples/api/vote_counter.lua",
+      "description": "Send votes to a counter in a pane and read each running tally over control mode.",
+      "min_tmux": "3.7",
+      "stdout": "yes -> yes=1 no=0\nno -> yes=1 no=1\nyes -> yes=2 no=1\n"
+    },
+    {
       "id": "unsupported_version",
       "symbols": [
         "libtmux.Error.code",
