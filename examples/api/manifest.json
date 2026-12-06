@@ -66,6 +66,35 @@
       "stdout": "window: logs\n"
     },
     {
+      "id": "navigate",
+      "symbols": [
+        "libtmux.SnapshotSession.window_links",
+        "libtmux.SnapshotWindowLink.window",
+        "libtmux.SnapshotWindow.panes"
+      ],
+      "file": "examples/api/navigate.lua",
+      "description": "Follow a session's window link to its window and pane in one snapshot.",
+      "stdout": "work / editor / pane 0\n"
+    },
+    {
+      "id": "move_window",
+      "symbols": [
+        "libtmux.WindowLink:move"
+      ],
+      "file": "examples/api/move_window.lua",
+      "description": "Move a window link to an index in another session and verify its placement.",
+      "stdout": "logs moved to ops:5\n"
+    },
+    {
+      "id": "set_layout",
+      "symbols": [
+        "libtmux.Window:layout"
+      ],
+      "file": "examples/api/set_layout.lua",
+      "description": "Apply an even vertical layout and verify the positions of both panes.",
+      "stdout": "panes stacked vertically\n"
+    },
+    {
       "id": "resize",
       "symbols": [
         "libtmux.Pane:resize",
