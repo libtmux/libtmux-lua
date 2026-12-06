@@ -90,14 +90,14 @@ local function full_without_development(manifest, versions, luas, nvims)
     end)
 end
 
-local function full_without_a_unit_job(manifest)
-    local result = RULES.unit_cells(manifest)
+local function full_without_a_unit_job(manifest, scope)
+    local result = RULES.unit_cells(manifest, scope)
     result[#result] = nil
     return result
 end
 
-local function units_without_a_ref(manifest)
-    return map(RULES.unit_cells(manifest), function(each)
+local function units_without_a_ref(manifest, scope)
+    return map(RULES.unit_cells(manifest, scope), function(each)
         local bare = copy(each)
         bare.ref = nil
         return bare

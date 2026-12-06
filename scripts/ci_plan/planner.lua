@@ -201,7 +201,10 @@ function M.pinned_ref(manifest, version)
     return manifest.revisions[version] or version
 end
 
-function M.unit_cells(manifest)
+function M.unit_cells(manifest, scope)
+    if scope == "edges" then
+        return { M.cell({ name = "Unit (all Lua)", gate = "unit-all", lua = "all" }) }
+    end
     local cells = {}
     for _, lua in ipairs(manifest.unit) do
         local name = lua == "luajit" and "Unit LuaJIT"
@@ -322,13 +325,24 @@ function M.plan(manifest, inputs)
         end
         cells = M.tmux_cells(manifest, versions, luas, nvims)
     else
-        cells = M.unit_cells(manifest)
+        cells = M.unit_cells(manifest, chosen)
         extend(cells, M.outer_cells(manifest, chosen, edges[1], edges[#edges]))
         if chosen == "full" then
             extend(cells, M.tmux_cells(manifest, json.keys(manifest.refused), luas, nvims))
             extend(cells, M.tmux_cells(manifest, manifest.table, luas, nvims))
         else
-            extend(cells, M.tmux_cells(manifest, edges, luas, nvims))
+            local edge_tmux = edges
+            local default_current = #luas == 1
+                and luas[1] == manifest.outer.current.lua
+                and #nvims == 1
+                and nvims[1] == manifest.outer.current.nvim
+            if default_current and #edges > 1 then
+                edge_tmux = {}
+                for index = 1, #edges - 1 do
+                    edge_tmux[index] = edges[index]
+                end
+            end
+            extend(cells, M.tmux_cells(manifest, edge_tmux, luas, nvims))
         end
     end
     M.require_cells(cells)
