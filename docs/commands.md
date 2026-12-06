@@ -73,6 +73,10 @@ changing before a later command is parsed.
 `server:group(commands, options)` runs commands in order as one tmux group and
 returns one combined output and exit status.
 
+- tmux sends the entire group in one native client message. Its encoded
+  arguments can exceed the native limit even when each command fits by
+  itself. Check the result's `exit_code` and `stderr` for `command too long`.
+  Use `batch` for independent commands that can travel in separate messages.
 - A parse failure can reject the whole group.
 - An immediate execution failure skips the later commands.
 - A delayed failure in a WAIT command can still let later commands run.
