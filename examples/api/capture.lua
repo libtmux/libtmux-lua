@@ -16,8 +16,9 @@ must(adapter.run(function(runtime)
     local created = must(owned.server:new_session(session):await())
     local pane = created.pane
 
-    -- The shell echoes what is typed, so print the needle from two pieces.
-    must(pane:send_text("printf '%s%s\\n' 'lua capture ' 'ready'"):await())
+    -- Start the reply on a fresh line and split the marker in the command
+    -- so an input echo cannot satisfy the wait.
+    must(pane:send_text("printf '\\n%s%s\\n' 'lua capture ' 'ready'"):await())
     must(pane:send_keys({ "Enter" }):await())
     must(pane:wait_for_text("lua capture ready", { timeout = 5000 }):await())
     local capture = must(pane:capture({ history_lines = 20 }):await())

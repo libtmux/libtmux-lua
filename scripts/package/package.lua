@@ -338,6 +338,9 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
     local major, minor = M.tmux_release(binary)
     local ran = 0
     local ok, failure = pcall(function()
+        -- Input can reach the terminal before the interactive shell draws its prompt.
+        local startup = directory .. "/capture-startup"
+        files.write(startup, "sleep 0.2\nPS1='capture-prompt> '\n")
         for _, example in ipairs(manifest.examples) do
             local needed = example.min_tmux
             local need_major, need_minor
@@ -358,7 +361,11 @@ function M.complete_api_examples(prefix, version, lua, cwd, opts)
                 ran = ran + 1
                 local program = directory .. "/" .. example.file:match("[^/]+$")
                 files.write(program, files.read(ROOT .. "/" .. example.file))
-                local output = run({ lua, program }, child)
+                local example_env = child
+                if example.id == "capture" then
+                    example_env = with_env(child, { ENV = startup })
+                end
+                local output = run({ lua, program }, example_env)
                 if output ~= example.stdout then
                     refuse(
                         ("%s: complete example output differs: %q"):format(

@@ -28,6 +28,8 @@ Notable changes to `libtmux`.
 - Control: `Watch:next` returns `deadline_exceeded` when dispatch or output
   delivery reaches its deadline. Pending output stays available to the next
   read. (#136)
+- Examples: The capture example reads its command's reply when the shell
+  prints its first prompt after input begins. (#143)
 
 ## 0.1.1-1 (2026-11-01)
 
