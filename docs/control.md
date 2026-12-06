@@ -56,8 +56,15 @@ Coverage:
 
 - Creating a watch installs its receiver before a `list-panes` coverage check
   on the same connection. A pane outside the session returns `uncovered_pane`.
-- A topology change invalidates coverage and closes the affected pane watches
-  with `observation_gap`. Opening a new watch checks again.
+- A layout change anywhere in the observed session closes its pane watches
+  with `observation_gap`. A split in another window can end your watch even
+  when the watched pane stays the same size.
+- Adding or closing a window in the session also ends its pane watches.
+  An `unlinked-window-close` ends watches for the covered window tmux closed.
+- If the connection is still live, call `observation:watch_pane(pane):await()`
+  again. The new watch checks coverage and receives future output.
+  It cannot replay missed output. If the connection itself was lost, close
+  the old leases and open a new observation.
 - These checks are observations, not a transaction. Capture is a separate
   operation with no lossless handoff to the stream.
 

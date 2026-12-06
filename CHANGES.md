@@ -46,6 +46,8 @@ Notable changes to `libtmux`.
   return the native value without tmux's display quotes. (#138)
 - Settings: Option arrays can contain both numeric indexes and named slots.
   A named slot no longer blocks reads of numeric entries. (#139)
+- Control: When a layout change closes a pane watch, the diagnostic tells
+  callers to open a fresh watch on the live observation. (#148)
 
 ## 0.1.1-1 (2026-11-01)
 
