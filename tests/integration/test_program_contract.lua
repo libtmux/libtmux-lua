@@ -1,4 +1,6 @@
 local test = require("luaunit")
+local child = require("tests.support.child")
+local files = require("support.files")
 local fixture = require("tests.support.fixture")
 local repo = require("support.repo")
 local M = {}
@@ -32,6 +34,79 @@ for _, case in ipairs({
         end)
     end)
 end
+
+local function terminal_bytes(control, pane)
+    local bytes = {}
+    for line in control:output():gmatch("([^\n]+)\n") do
+        local id, data = line:match("^%%output (%%%d+) (.*)$")
+        if id == pane then
+            bytes[#bytes + 1] = data:gsub("\\([0-7][0-7][0-7])", function(octal)
+                return string.char(tonumber(octal, 8))
+            end)
+        end
+    end
+    return table.concat(bytes)
+end
+
+fixture.each_host(M, "public_program_same_screen_different_output_and_exit", function(host)
+    local first_screen
+    for _, label in ipairs({ "A", "B" }) do
+        fixture.with(function(f)
+            local directory = assert(f.path)
+            local app = f:start_program(host, "program_contract", {
+                LIBTMUX_PROGRAM_CASE = "output_witness",
+                LIBTMUX_PROGRAM_TEST_DIR = directory,
+                LIBTMUX_PROGRAM_JOB = label,
+            })
+            test.assertTrue(
+                child.pump(function()
+                    return files.exists(directory .. "/observing")
+                        and files.exists(directory .. "/ready")
+                end, fixture.DEADLINE),
+                app:errors()
+            )
+            local session, pane = files.read(directory .. "/observing"):match("^(%$%d+) (%%%d+)$")
+            test.assertNotNil(pane)
+            local control = f:spawn(
+                { "-C", "attach-session", "-f", "ignore-size", "-t", session },
+                { stdin = "pipe" }
+            )
+            control:write("display-message -p WITNESS_READY\n")
+            test.assertTrue(
+                child.pump(function()
+                    return control:output():find("\nWITNESS_READY\n", 1, true) ~= nil
+                end, fixture.DEADLINE),
+                control:errors()
+            )
+            f:run("wait-for", "-S", "witness-listening")
+            local expected = "progress " .. label .. "\r\027[Kdone"
+            test.assertTrue(
+                child.pump(function()
+                    return terminal_bytes(control, pane):find("done", 1, true) ~= nil
+                end, fixture.DEADLINE),
+                control:output()
+            )
+            local bytes = terminal_bytes(control, pane)
+            local screen = f:out("capture-pane", "-p", "-t", pane)
+            test.assertEquals(bytes, expected)
+            test.assertStrMatches(screen, "^done\n+$")
+            if first_screen then
+                test.assertEquals(screen, first_screen)
+            end
+            first_screen = screen
+            test.assertEquals(files.read(directory .. "/ack"), "token-" .. label)
+            files.write(directory .. "/terminal", bytes)
+            files.write(directory .. "/screen", screen)
+            control:write("detach-client\n")
+            test.assertTrue(control:wait(fixture.DEADLINE), control:errors())
+            f:run("wait-for", "-S", "witness-captured")
+            local result = app:finish(fixture.DEADLINE)
+            test.assertEquals(result.code, 0, result.stderr)
+            test.assertEquals(files.read(directory .. "/exit"), label == "A" and "0" or "7")
+            test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
+        end)
+    end
+end)
 
 for _, mode in ipairs({ "session", "server" }) do
     fixture.each_host(M, "public_program_operator_stop_" .. mode, function(host)

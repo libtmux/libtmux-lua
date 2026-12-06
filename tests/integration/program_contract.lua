@@ -208,6 +208,60 @@ local function poll(check)
     error("program state did not become ready", 0)
 end
 
+local function output_witness(server)
+    package.path = "scripts/?.lua;" .. package.path
+    local files = require("support.files")
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local label = assert(os.getenv("LIBTMUX_PROGRAM_JOB"))
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            [[stty -echo || exit 99
+: > "$1/ready"
+IFS= read -r token || exit 98
+printf '%s' "$token" > "$1/ack"
+printf 'progress %s\r\033[Kdone' "$2"
+IFS= read -r finish || exit 97
+/bin/sh -c 'test "$1" = A || exit 7' job "$2"
+status=$?
+printf '%s' "$status" > "$1/exit"
+exit "$status"]],
+            "job",
+            directory,
+            label,
+        }, { width = 40, height = 8 })
+        :await())
+    local ref = program:reference()
+    files.write(directory .. "/observing.tmp", ref.session_id .. " " .. ref.pane_id)
+    assert(uv.fs_rename(directory .. "/observing.tmp", directory .. "/observing"))
+    must(server:command({ "wait-for", "witness-listening" }):await())
+    must(program:send_text("token-" .. label):await())
+    must(program:send_keys({ "Enter" }):await())
+    local snapshot = must(server:snapshot():await())
+    local row = must(snapshot.panes:where({ id = ref.pane_id }):one())
+    local pane = must(server:handle(snapshot, row))
+    must(pane:wait_for_text("done", { timeout = 3000 }):await())
+    must(server:command({ "wait-for", "witness-captured" }):await())
+    must(program:send_keys({ "Enter" }):await())
+    local finished = must(program:wait({ timeout = 3000 }):await())
+    assert(finished.cleanup.pane_closed and finished.output.complete)
+    local screen = must(finished.screen, finished.screen_error)
+    assert(
+        screen.final and screen.bytes == files.read(directory .. "/screen"),
+        "Program screen differs from capture-pane"
+    )
+    assert(
+        finished.output.bytes == files.read(directory .. "/terminal"),
+        "Program output differs from tmux -C"
+    )
+    local expected = tonumber(files.read(directory .. "/exit"))
+    assert(
+        finished.kind == "exit" and finished.exit_code == expected,
+        ("expected exit %s, got %s"):format(expected, finished.exit_code)
+    )
+end
+
 local function operator_stop(server)
     local mode = assert(os.getenv("LIBTMUX_PROGRAM_OPERATOR_MODE"))
     local receipt = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/operator-exit"
@@ -468,6 +522,7 @@ local cases = {
     noninteractive = noninteractive,
     admission = admission,
     stopping = stopping,
+    output_witness = output_witness,
     operator_stop = operator_stop,
     cancellation = cancellation,
     replacement = replacement,
