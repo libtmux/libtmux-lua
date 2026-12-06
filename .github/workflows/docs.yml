@@ -43,22 +43,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-deploy-${{ github.repository }}
-  queue: max
+  group: ${{ github.event_name == 'pull_request' && format('docs-preview-lua-pr-{0}', github.event.pull_request.number) || format('docs-deploy-{0}', github.repository) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   identity:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       source-ref: ${{ steps.identity.outputs.source_ref }}
       source-repository: ${{ steps.identity.outputs.source_repository }}
       matrix: ${{ steps.identity.outputs.matrix }}
       should-publish: ${{ steps.identity.outputs.should_publish }}
+      should-build: ${{ steps.identity.outputs.should_build }}
     steps:
       - id: identity
         env:
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
           REF_NAME: ${{ github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
@@ -76,6 +81,7 @@ jobs:
           source_ref=''
           source_repository="$REPOSITORY"
           matrix=''
+          should_build=true
 
           case "$EVENT" in
             pull_request)
@@ -83,6 +89,19 @@ jobs:
               source_repository="$PR_HEAD_REPOSITORY"
               publish=false
               [[ "$source_repository" == "$REPOSITORY" ]] && publish=true
+              should_build=false
+              changed_files=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' || true)
+              if [[ -z "$changed_files" ]]; then
+                should_build=true
+              else
+                while IFS= read -r path; do
+                  [[ -z "$path" ]] && continue
+                  if [[ "$path" =~ ^(docs/|lua/|examples/|scripts/docs/|scripts/bootstrap/|README\.md$|\.github/workflows/docs\.yml$) ]]; then
+                    should_build=true
+                    break
+                  fi
+                done <<< "$changed_files"
+              fi
               matrix=$(jq -cn \
                 --arg version "pr-$PR_NUMBER" \
                 --argjson publish "$publish" \
@@ -175,10 +194,12 @@ jobs:
             echo "source_repository=$source_repository"
             echo "matrix=$matrix"
             echo "should_publish=$(jq -r 'any(.include[]; .publish)' <<<"$matrix")"
+            echo "should_build=$should_build"
           } >> "$GITHUB_OUTPUT"
 
   build:
     needs: identity
+    if: ${{ needs.identity.outputs.should-build == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -242,7 +263,17 @@ jobs:
           working_directory: port
           cache: false
 
+      - id: exporter-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5.0.5
+        with:
+          path: |
+            docs-generator/.cache/toolchains/luajit-2.1
+            docs-generator/.cache/rocks
+            docs-generator/.cache/tools/luals-3.19.1
+          key: docs-exporter-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('docs-generator/scripts/bootstrap/runtimes.lua', 'docs-generator/scripts/bootstrap/rocks.lua', 'docs-generator/scripts/bootstrap/luals.lua') }}
+
       - name: Bootstrap the pinned LuaLS exporter and its LuaJIT
+        if: ${{ steps.exporter-cache.outputs.cache-hit != 'true' }}
         working-directory: docs-generator
         run: |
           lua scripts/bootstrap/bootstrap.lua runtimes luajit
@@ -260,7 +291,14 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: docs/package.json
-      - run: pnpm install --frozen-lockfile
+      - id: pnpm-store
+        working-directory: docs
+        run: echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5.0.5
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: docs-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('docs/pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile --prefer-offline
         working-directory: docs
 
       - name: Build the selected Lua documentation tree
@@ -302,7 +340,7 @@ jobs:
 
   publish:
     needs: [identity, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.identity.outputs.should-publish == 'true' }}
+    if: ${{ !cancelled() && needs.identity.outputs.should-build == 'true' && needs.build.result == 'success' && needs.identity.outputs.should-publish == 'true' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.identity.outputs.matrix) }}
