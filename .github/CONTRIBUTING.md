@@ -158,8 +158,12 @@ Select a specific tmux binary through `LIBTMUX_TEST_TMUX` (`TMUX_BIN` remains
 accepted as a fallback; empty or whitespace-only values count as unset). Run
 floor/current versions separately and record their actual identities. The
 fixture runner handles SIGINT/SIGTERM by unwinding owned resources before exit.
-Linux forced cleanup uses owned pidfds; macOS cleanup remains an explicit
-unverified gate.
+Linux cleanup after the group leader exits uses pidfd group signals. On hosts
+without them, the runner can signal the group while it still owns the leader.
+After reaping the leader, it checks for an absent group. If it cannot confirm
+cleanup, it closes the capture pipes and reports the failure. Cancellation
+still exits with the signal's status.
+macOS cleanup remains an explicit unverified gate.
 
 Select the floor Lua and a cached Neovim explicitly:
 

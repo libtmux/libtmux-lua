@@ -1,7 +1,10 @@
 -- Persistent observations against an explicitly owned tmux session.
 local test = require("luaunit")
+local child = require("tests.support.child")
 local fixture = require("tests.support.fixture")
+local fs = require("support.fs")
 local repo = require("support.repo")
+local uv = require("support.uv")
 local M = {}
 
 local TOPOLOGY = "#{session_id};#{pane_id};#{window_id};#{window_width};#{window_height}"
@@ -18,20 +21,24 @@ local function after_first(fields)
     return { unpack(fields, 2) }
 end
 
+local function program_environment(case, session, pane)
+    return {
+        LC_ALL = "C",
+        LANG = "C",
+        TMUX_TEST_SESSION = session,
+        TMUX_TEST_PANE = pane,
+        LIBTMUX_CONTROL_CASE = case,
+        LIBTMUX_OUTPUT_SCRIPT = repo.root .. "/tests/support/programs/output.lua",
+    }
+end
+
 local function run_case(case, host, timeout)
     fixture.with(function(f)
         fixture.require_control(f)
         f:run("resize-window", "-t", "fixture:0", "-x", "121", "-y", "37")
         local before = f:out("display-message", "-p", "-t", "fixture:0.0", TOPOLOGY)
         local session, pane, window = unpack(split(before:gsub("%s+$", "")))
-        local extra = {
-            LC_ALL = "C",
-            LANG = "C",
-            TMUX_TEST_SESSION = session,
-            TMUX_TEST_PANE = pane,
-            LIBTMUX_CONTROL_CASE = case,
-            LIBTMUX_OUTPUT_SCRIPT = repo.root .. "/tests/support/programs/output.lua",
-        }
+        local extra = program_environment(case, session, pane)
         if case == "unlink" then
             f:run("new-window", "-d", "-t", session, "exec /bin/cat")
             local unrelated = f:out(
@@ -85,5 +92,52 @@ fixture.each_host(
 fixture.each_host(M, "slow_native_format_subscription_delivers_typed_context", function(host)
     run_case("format", host, 1.8)
 end)
+
+local function stopped_format(stop_client)
+    local owned, program, client_pid
+    local ok, failure = pcall(fixture.with, function(f)
+        fixture.require_control(f)
+        owned = f
+        local before = f:out("display-message", "-p", "-t", "fixture:0.0", TOPOLOGY)
+        local session, pane = unpack(split(before:gsub("%s+$", "")))
+        program = f:start_program("nvim", "control", program_environment("format", session, pane))
+        test.assertTrue(
+            child.pump(function()
+                local clients = f:out("list-clients", "-F", "#{client_pid} #{client_control_mode}")
+                client_pid = tonumber(clients:match("(%d+) 1"))
+                return client_pid ~= nil
+            end, fixture.DEADLINE),
+            program:errors()
+        )
+        program:kill("sigstop")
+        if stop_client then
+            assert(uv.kill(client_pid, "sigstop"))
+        end
+        program:finish(0.1)
+    end)
+    if not client_pid then
+        error(failure, 0)
+    end
+    local remaining = child.wait_gone(
+        { program.pid, client_pid, owned.server_pid, owned.pane_pids[1] },
+        fixture.DEADLINE
+    )
+    for _, pid in ipairs(remaining) do
+        uv.kill(pid, "sigkill")
+    end
+    test.assertFalse(ok)
+    test.assertStrContains(failure, "did not finish within 0.1 s")
+    test.assertEquals(remaining, {}, "fixture cleanup left a process running")
+    test.assertNotStrContains(failure, "fixture cleanup failed")
+    test.assertNil(fs.stat(owned.path), "the fixture left its directory")
+end
+
+function M.test_fixture_closes_after_a_stopped_format_host()
+    stopped_format(false)
+end
+
+function M.test_fixture_closes_after_a_stopped_format_client()
+    stopped_format(true)
+end
 
 return M

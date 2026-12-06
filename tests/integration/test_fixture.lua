@@ -9,6 +9,8 @@ local sandbox_host = require("tests.support.sandbox_host")
 local uv = require("support.uv")
 local M = {}
 
+local NO_GROUP_SIGNAL = "requires process-group pidfd signals"
+
 --- A function that tells whether the process is gone.
 local function observe(pid)
     return function()
@@ -121,7 +123,7 @@ function M.test_cleanup_failures_still_release_owned_resources()
                 test.assertStrContains(failure, name)
             end
             assert_removed(owned, exited)
-            test.assertFalse(client.out_open or client.err_open)
+            test.assertNil(client.out_pipe or client.err_pipe)
             test.assertEquals(borrowed:try("has-session", "-t", "fixture").code, 0)
         end
     end)
@@ -134,7 +136,93 @@ function M.test_reaped_client_pipes_close()
         test.assertTrue(client:wait(fixture.DEADLINE))
         test.assertEquals(client:output(), "ready\n")
     end)
-    test.assertFalse(client.out_open or client.err_open)
+    test.assertNil(client.out_pipe or client.err_pipe)
+end
+
+local function stop_holder(pid)
+    if child.alive(pid) then
+        uv.kill(pid, "sigkill")
+        test.assertEquals(child.wait_gone({ pid }, fixture.DEADLINE), {})
+        return true
+    end
+    return false
+end
+
+function M.test_group_timeout_checks_cleanup_after_the_leader_exits()
+    local program = child.spawn({ "/bin/sh", "-c", "/bin/sleep 2 & printf '%s\\n' $!" }, {
+        process_group = true,
+    })
+    test.assertTrue(child.pump(function()
+        return program.exited and program:output():match("^%d+\n$") ~= nil
+    end, fixture.DEADLINE))
+    local holder = assert(tonumber(program:output()))
+    local finished, failure = pcall(program.finish, program, 0.1)
+    local drained = program:wait(0)
+    local closed, cleanup = pcall(program.close, program)
+    local still_running = stop_holder(holder)
+    test.assertFalse(finished)
+    test.assertTrue(drained, "the fixture kept reading the timed-out group's pipes")
+    test.assertEquals(program.code, 0)
+    test.assertStrContains(failure, "did not finish within 0.1 s")
+    if still_running then
+        test.assertStrContains(failure, NO_GROUP_SIGNAL)
+        test.assertFalse(closed)
+        test.assertStrContains(cleanup, NO_GROUP_SIGNAL)
+    else
+        test.assertTrue(closed, cleanup)
+    end
+end
+
+function M.test_finish_checks_the_group_after_its_streams_close()
+    local program = child.spawn({
+        "/bin/sh",
+        "-c",
+        "/bin/sleep 2 </dev/null >/dev/null 2>&1 & printf '%s\\n' $!",
+    }, { process_group = true })
+    local finished, result = pcall(program.finish, program, fixture.DEADLINE)
+    local member = assert(tonumber(program:output()))
+    local still_running = stop_holder(member)
+    test.assertEquals(program.code, 0)
+    if finished then
+        test.assertFalse(still_running, "a successful run left a group member alive")
+    else
+        test.assertStrContains(result, NO_GROUP_SIGNAL)
+        test.assertTrue(still_running)
+    end
+end
+
+function M.test_group_cleanup_closes_capture_when_another_group_holds_the_pipe()
+    if not fs.is_file("/usr/bin/setsid") then
+        test.skip("requires setsid")
+    end
+    local program = child.spawn({
+        "/bin/sh",
+        "-c",
+        [=[/usr/bin/setsid /bin/sh -c 'echo "$$"; exec /bin/sleep 2' &]=],
+    }, { process_group = true })
+    test.assertTrue(child.pump(function()
+        return program.exited and program:output():match("^%d+\n$") ~= nil
+    end, fixture.DEADLINE))
+    local pid = assert(tonumber(program:output()))
+    local closed, failure = pcall(program.close, program)
+    local unaffected = child.alive(pid)
+    test.assertEquals(child.wait_gone({ pid }, 2.1), {})
+    test.assertTrue(closed, tostring(failure))
+    test.assertNil(program.out_pipe or program.err_pipe)
+    test.assertTrue(unaffected)
+end
+
+function M.test_sigterm_preserves_exit_status_after_the_group_leader_exits()
+    local result = child.run({
+        fixture.luajit(),
+        repo.root .. "/tests/support/programs/worker.lua",
+        "group",
+    }, { timeout = 3 })
+    test.assertEquals(result.code, 143, result.stderr)
+    test.assertEquals(
+        result.stdout,
+        result.stderr:find(NO_GROUP_SIGNAL, 1, true) and "holder needed cleanup\n" or ""
+    )
 end
 
 local function start_worker()
