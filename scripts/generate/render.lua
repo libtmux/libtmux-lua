@@ -3,7 +3,7 @@
 local files = require("support.files")
 local json = require("support.json")
 local repo = require("support.repo")
-local shell = require("support.shell")
+local proc = require("support.proc")
 
 local M = {}
 
@@ -48,17 +48,15 @@ end
 ---@param source string
 ---@return string
 function M.format(source)
-    local path = os.tmpname()
-    files.write(path, source)
-    local code, output = shell.run({ "stylua", "--syntax", "Lua51", "-" }, {
+    local result = proc.run({ "stylua", "--syntax", "Lua51", "-" }, {
         cwd = repo.root,
-        stdin = path,
+        stdin = source,
     })
-    os.remove(path)
+    local code = result.signal ~= 0 and 128 + result.signal or result.code
     if code ~= 0 then
-        error("stylua failed (" .. code .. "): " .. output, 0)
+        error("stylua failed (" .. code .. "): " .. result.stdout .. result.stderr, 0)
     end
-    return output
+    return result.stdout
 end
 
 --- Writes each generated file, or with `check` reports the ones that differ. Returns the stale
