@@ -701,10 +701,7 @@ function M.main(options)
     local version = rt.version
     local cache = options.cache or ROOT .. "/.cache/rocks/" .. rt.cache_label
     local work = fs.mkdtemp("libtmux-lua-packages-")
-    local unset = { "LUA_INIT", "LUAROCKS_CONFIG" }
-    for _, name in ipairs(runtime.LUA_VARIABLES) do
-        unset[#unset + 1] = name
-    end
+    local unset = runtime.LUA_VARIABLES
     -- Empty servers make missing prerequisites fail locally instead of downloading.
     local config = work .. "/config.lua"
     files.write(config, "rocks_servers = {}\nrocks_trees = {}\n")
