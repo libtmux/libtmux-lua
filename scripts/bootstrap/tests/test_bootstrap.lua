@@ -175,4 +175,28 @@ function M.test_an_unknown_runtime_is_refused_before_anything_is_written()
     test.assertEquals(written, "")
 end
 
+function M.test_luals_skips_install_when_binary_and_receipt_match()
+    local files = require("support.files")
+    local repo = require("support.repo")
+    local root = shell.check({ "mktemp", "-d" }):match("%S+")
+    local prefix = root .. "/.cache/tools/luals-" .. luals.VERSION
+    shell.check({ "mkdir", "-p", prefix .. "/bin" })
+    files.write(prefix .. "/bin/lua-language-server", "#!/bin/sh\n")
+    local host = shell.check({ "uname", "-sm" }):match("^(.-)%s*$")
+    local digest = assert(luals.ARTIFACTS[host])[2]
+    files.write(prefix .. "/.libtmux-luals.sha256", digest .. "\n")
+
+    local saved_root = repo.root
+    local saved_download = runtimes.download_command
+    repo.root = root
+    runtimes.download_command = function()
+        error("download should be skipped when LuaLS binary and receipt match", 0)
+    end
+    local ok, err = pcall(luals.main)
+    repo.root = saved_root
+    runtimes.download_command = saved_download
+    shell.run({ "rm", "-rf", root })
+    test.assertTrue(ok, tostring(err))
+end
+
 return M

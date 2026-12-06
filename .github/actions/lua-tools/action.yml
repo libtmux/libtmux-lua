@@ -24,7 +24,8 @@ runs:
         path: |
           .cache/source/luajit
           .cache/toolchains/luajit-2.1
-        key: tool-luajit-${{ runner.os }}${{ inputs.luajit-cache-suffix }}-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}
+          .cache/rocks/luajit*
+        key: tool-luajit-${{ runner.os }}-${{ runner.arch }}-${{ inputs.groups }}-${{ hashFiles('scripts/bootstrap/runtimes.lua', 'scripts/bootstrap/rocks.lua') }}
     - name: Build LuaJIT
       shell: bash
       run: lua scripts/bootstrap/bootstrap.lua runtimes luajit
