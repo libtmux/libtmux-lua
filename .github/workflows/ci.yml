@@ -127,7 +127,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: deps-cache
+        with:
+          path: |
+            .cache/toolchains
+            .cache/tools
+            .cache/rocks
+            ~/.local/share/mise/installs/stylua
+            ~/.local/share/mise/installs/actionlint
+          key: cell-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-stylua2.4.0-actionlint1.7.12-${{ hashFiles('scripts/bootstrap/*.lua', 'data/ci-matrix.json', '.tool-versions') }}
       - uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         with:
           update: 'true'
           args: install --no-install-recommends --yes build-essential cmake libreadline-dev
@@ -137,6 +148,7 @@ jobs:
       # lua.org times out from runners now and then; the SHA256 pins in
       # runtimes.lua still verify a restored archive.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: .cache/source/lua-*.tar.gz
           key: lua-source-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}-${{ matrix.lua }}
@@ -144,7 +156,7 @@ jobs:
       # the matrix Lua is. The path matches the step above, so the 5.4.9 unit
       # job's entry restores here.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.gate == 'outer'
+        if: matrix.gate == 'outer' && steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: .cache/source/lua-*.tar.gz
           key: lua-source-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}-5.4.9

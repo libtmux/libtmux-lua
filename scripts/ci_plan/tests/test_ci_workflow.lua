@@ -555,12 +555,14 @@ function M.test_the_slim_reporter_avoids_checkout_and_lua_tools()
     local cache = assert(action:match("\n    %- uses: actions/cache@[^\n]+\n(.-)\n    %- "))
     test.assertStrContains(
         cache,
-        "        path: |\n          .cache/source/luajit\n          .cache/toolchains/luajit-2.1\n"
+        "        path: |\n          .cache/source/luajit\n"
+            .. "          .cache/toolchains/luajit-2.1\n          .cache/rocks/luajit*\n"
     )
     local jobs = split_jobs(CI)
     test.assertFalse(has(jobs.required, "actions/checkout"))
     test.assertFalse(has(jobs.required, "lua-tools"))
     test.assertStrContains(jobs.required, "jq -n")
+    test.assertStrContains(jobs.validate, "id: deps-cache")
 end
 
 function M.test_the_workflow_as_written_has_no_bare_boolean()
