@@ -30,26 +30,29 @@ local checks = {}
 function checks.push_runs_the_edges_only()
     local result = run("push")
     test.assertEquals(result.scope, "edges")
-    test.assertEquals(tmux_of(result), { OLDEST, NEWEST })
+    test.assertEquals(tmux_of(result), { OLDEST })
+    test.assertEquals(tmux_of(result, "outer"), { OLDEST, NEWEST })
     test.assertEquals(gated(result, "refusal"), {})
     local planned = set(map(cells(result), field("tmux")))
     for _, name in ipairs(DEVELOPMENT) do
         test.assertNil(planned[name])
     end
-    test.assertEquals(map(gated(result, "unit"), field("lua")), UNIT)
+    test.assertEquals(map(gated(result, "unit-all"), field("lua")), { "all" })
 end
 
 function checks.pull_request_runs_the_edges_only()
     local result = run("pull_request")
     test.assertEquals(result.scope, "edges")
-    test.assertEquals(tmux_of(result), { OLDEST, NEWEST })
+    test.assertEquals(tmux_of(result), { OLDEST })
+    test.assertEquals(tmux_of(result, "outer"), { OLDEST, NEWEST })
     test.assertEquals(gated(result, "refusal"), {})
 end
 
 function checks.dispatch_defaults_to_the_edges()
     local result = run("workflow_dispatch")
     test.assertEquals(result.scope, "edges")
-    test.assertEquals(tmux_of(result), { OLDEST, NEWEST })
+    test.assertEquals(tmux_of(result), { OLDEST })
+    test.assertEquals(tmux_of(result, "outer"), { OLDEST, NEWEST })
 end
 
 function checks.a_schedule_runs_the_full_scope()
@@ -101,7 +104,7 @@ function checks.the_manifest_alone_decides_the_table()
     names[#names + 1] = "4.0"
     local manifest = loaded(names)
     local result = planner.plan(manifest, { event = "push" })
-    test.assertEquals(tmux_of(result), { OLDEST, "4.0" })
+    test.assertEquals(tmux_of(result), { OLDEST })
     test.assertEquals(tmux_of(result, "outer"), { OLDEST, "4.0" })
     local full = tmux_of(planner.plan(manifest, { event = "push", scope = "full" }))
     test.assertEquals(full[#full], "4.0")
@@ -115,7 +118,7 @@ function checks.a_development_build_is_never_an_edge()
     local manifest = loaded(names)
     test.assertEquals(manifest.released, RELEASED)
     local planned = tmux_of(planner.plan(manifest, { event = "push" }))
-    test.assertEquals(planned, { OLDEST, NEWEST })
+    test.assertEquals(planned, { OLDEST })
     test.assertNil(set(planned)[DEVELOPMENT[#DEVELOPMENT]])
 end
 
@@ -266,7 +269,7 @@ function checks.stack_inputs_retarget_the_tmux_jobs()
     })
     local edges = run("workflow_dispatch", { lua = "5.1.5" })
     test.assertEquals(set(map(gated(edges, "integration"), field("lua"))), { ["5.1.5"] = true })
-    test.assertEquals(map(gated(edges, "unit"), field("lua")), UNIT)
+    test.assertEquals(map(gated(edges, "unit-all"), field("lua")), { "all" })
     test.assertEquals(
         map(gated(edges, "outer"), field("lua")),
         { MANIFEST.outer.floor.lua, MANIFEST.outer.current.lua }
@@ -337,7 +340,7 @@ function checks.the_job_count_adds_up()
     }) do
         test.assertEquals(result.expected_jobs, #cells(result) + 2)
     end
-    test.assertEquals(run("push").expected_jobs, #UNIT + 2 + 2 + 2)
+    test.assertEquals(run("push").expected_jobs, 1 + 2 + 1 + 2)
 end
 
 function checks.the_matrix_is_never_empty()
@@ -350,15 +353,11 @@ function checks.job_names_follow_the_plan()
     local expected = {
         plan = true,
         required = true,
-        ["Unit LuaJIT"] = true,
+        ["Unit (all Lua)"] = true,
         ["Outer floor"] = true,
         ["Outer current"] = true,
         ["tmux " .. OLDEST] = true,
-        ["tmux " .. NEWEST] = true,
     }
-    for number = 1, 5 do
-        expected["Unit Lua 5." .. number] = true
-    end
     test.assertEquals(planner.job_names(run("push")), expected)
 end
 
@@ -402,7 +401,7 @@ function checks.every_cell_has_a_string_ref()
     }) do
         for _, each in ipairs(cells(result)) do
             test.assertEquals(type(each.ref), "string", each.name)
-            if each.gate == "unit" then
+            if each.gate == "unit" or each.gate == "unit-all" then
                 test.assertEquals(each.ref, "")
             else
                 test.assertNotEquals(each.ref, "", each.name)

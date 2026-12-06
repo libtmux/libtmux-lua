@@ -123,21 +123,23 @@ function M.bootstrap(version, check_only, host)
     local prefix = repo.root .. "/.cache/toolchains/nvim-" .. version
     local executable = prefix .. "/bin/nvim"
     local receipt = prefix .. "/.libtmux-host.json"
-    if not files.exists(archive) then
-        if check_only then
-            error("Missing cached Neovim archive for " .. version .. "; run bootstrap", 0)
+    if check_only or not (files.exists(executable) and files.exists(receipt)) then
+        if not files.exists(archive) then
+            if check_only then
+                error("Missing cached Neovim archive for " .. version .. "; run bootstrap", 0)
+            end
+            shell.check({ "mkdir", "-p", source })
+            local partial = archive .. ".partial"
+            shell.check(runtimes.download_command(url, partial))
+            if runtimes.sha256(partial) ~= checksum then
+                shell.run({ "rm", "-f", partial })
+                error("SHA256 mismatch for Neovim " .. version, 0)
+            end
+            shell.check({ "mv", partial, archive })
         end
-        shell.check({ "mkdir", "-p", source })
-        local partial = archive .. ".partial"
-        shell.check(runtimes.download_command(url, partial))
-        if runtimes.sha256(partial) ~= checksum then
-            shell.run({ "rm", "-f", partial })
-            error("SHA256 mismatch for Neovim " .. version, 0)
+        if runtimes.sha256(archive) ~= checksum then
+            error("Cached artifact SHA256 mismatch for Neovim " .. version, 0)
         end
-        shell.check({ "mv", partial, archive })
-    end
-    if runtimes.sha256(archive) ~= checksum then
-        error("Cached artifact SHA256 mismatch for Neovim " .. version, 0)
     end
     local expected = {
         version = version,
