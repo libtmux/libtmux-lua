@@ -13,7 +13,8 @@ local here = debug.getinfo(1, "S").source:match("^@(.*[/])")
 local adapter = dofile(assert(here) .. "adapter.lua")
 local argv = { ... }
 local screen, line, timeout = false, nil, 30000
-local usage = "usage: run.lua [--screen] [--input LINE] [--timeout-ms N] -- COMMAND [ARG ...]"
+local usage =
+    "usage: run.lua [--screen] [--input LINE] [--timeout-ms N] -- COMMAND [ARG ...]"
 while argv[1] and argv[1] ~= "--" do
     local flag = table.remove(argv, 1)
     if flag == "--screen" then
@@ -23,7 +24,10 @@ while argv[1] and argv[1] ~= "--" do
         assert(not line:find("[\r\n]"), usage)
     elseif flag == "--timeout-ms" then
         local value = tonumber(table.remove(argv, 1))
-        assert(value and value >= 1 and value <= 2147483647 and value % 1 == 0, usage)
+        assert(
+            value and value >= 1 and value <= 2147483647 and value % 1 == 0,
+            usage
+        )
         timeout = math.floor(value)
     else
         error(usage, 0)
@@ -72,7 +76,11 @@ local report, problem = adapter.run(function(runtime)
             input_error = key_error
         end
         if input_error then
-            io.stderr:write("tmux could not confirm input delivery: ", tostring(input_error), "\n")
+            io.stderr:write(
+                "tmux could not confirm input delivery: ",
+                tostring(input_error),
+                "\n"
+            )
         end
     end
 
@@ -107,7 +115,10 @@ local report, problem = adapter.run(function(runtime)
             local sample = pane:capture({
                 start_line = 0,
                 end_line = 3,
-                process = { deadline = screen_deadline, max_output_bytes = 1024 },
+                process = {
+                    deadline = screen_deadline,
+                    max_output_bytes = 1024,
+                },
             }):await()
             result.screen = sample and sample.bytes
         end
