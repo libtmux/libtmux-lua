@@ -49,11 +49,16 @@ end
 
 --- Every file under a directory, as paths relative to it, sorted. Symlinks are not followed.
 ---@param root string
+---@param skip_directory? fun(path: string): boolean
 ---@return string[]
-function M.walk(root)
+function M.walk(root, skip_directory)
     local found = {}
     local function visit(relative)
-        for _, name in ipairs(M.list(relative == "" and root or root .. "/" .. relative)) do
+        local directory = relative == "" and root or root .. "/" .. relative
+        if skip_directory and skip_directory(directory) then
+            return
+        end
+        for _, name in ipairs(M.list(directory)) do
             local child = relative == "" and name or relative .. "/" .. name
             local stat = uv.fs_lstat(root .. "/" .. child)
             if stat and stat.type == "directory" then

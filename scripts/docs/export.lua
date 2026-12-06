@@ -7,8 +7,10 @@ local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
 local shell = require("support.shell")
+local uv = require("support.uv")
 
 local M = {}
+local write_directory = ".libtmux-docs-write"
 
 ---@type table<string, string[]>
 M.EXPECTED_MODULES = {
@@ -179,10 +181,46 @@ function M.rock_metadata(source)
     return { name = "libtmux", version = version, source_tag = tag }
 end
 
+local function previous_export(directory)
+    local manifest = directory .. "/api.json"
+    if fs.is_symlink(manifest) or not fs.is_file(manifest) then
+        return nil
+    end
+    local ok, model = pcall(json.read, manifest)
+    if
+        ok
+        and type(model) == "table"
+        and model.schema == 1
+        and model.port == "lua"
+        and type(model.source) == "table"
+        and model.source.repository == "libtmux/libtmux-lua"
+        and type(model.exporter) == "table"
+        and type(model.guides) == "table"
+        and type(model.examples) == "table"
+        and (
+            model.exporter.name == "scripts/docs/docs.lua"
+            or model.exporter.name == "scripts/export-docs"
+        )
+    then
+        return model
+    end
+    return nil
+end
+
 --- The guides or examples under `source`, as { path, content } rows sorted by path.
 ---@param source string
 ---@param entries { [1]: string, [2]: string }[] pairs of a directory (or file) and a file suffix
 function M.content_files(source, entries)
+    local function skip(directory)
+        if directory == source .. "/docs/_build" then
+            return true
+        end
+        local parent, name = directory:match("^(.*)/([^/]+)$")
+        if name == write_directory then
+            return true
+        end
+        return (name == "guides" or name == "examples") and previous_export(parent) ~= nil
+    end
     local paths, seen = {}, {}
     local function add(path)
         if not seen[path] then
@@ -197,7 +235,7 @@ function M.content_files(source, entries)
                 add(base)
             end
         elseif fs.is_directory(source .. "/" .. base) then
-            for _, relative in ipairs(fs.walk(source .. "/" .. base)) do
+            for _, relative in ipairs(fs.walk(source .. "/" .. base, skip)) do
                 if relative:sub(-#suffix) == suffix then
                     add(base .. "/" .. relative)
                 end
@@ -446,11 +484,110 @@ end
 
 local function write_bundle(output, name, rows)
     local directory = output .. "/" .. name
-    fs.remove_tree(directory)
     for _, entry in ipairs(rows) do
         local target = directory .. "/" .. entry.path
         fs.mkdir_p(target:match("^(.*)/[^/]+$"))
         files.write(target, entry.content)
+    end
+end
+
+local function occupied(path)
+    fail(path .. " already exists. Choose an unused export directory.")
+end
+
+local function check_bundle(directory, rows)
+    if fs.is_symlink(directory) then
+        occupied(directory)
+    end
+    if not fs.stat(directory) then
+        return
+    end
+    if not rows or not fs.is_directory(directory) then
+        occupied(directory)
+    end
+    local owned = { [directory] = true }
+    for _, row in ipairs(rows) do
+        if type(row) ~= "table" or type(row.path) ~= "string" or type(row.content) ~= "string" then
+            occupied(directory)
+        end
+        local path = directory .. "/" .. row.path
+        owned[path] = row.content
+        local parent = path:match("^(.*)/")
+        while parent and not owned[parent] do
+            owned[parent] = true
+            parent = parent:match("^(.*)/")
+        end
+    end
+    local paths = fs.walk(directory, function(path)
+        if owned[path] ~= true then
+            occupied(path)
+        end
+        return false
+    end)
+    for _, name in ipairs(paths) do
+        local path = directory .. "/" .. name
+        if
+            type(owned[path]) ~= "string"
+            or fs.is_symlink(path)
+            or not fs.is_file(path)
+            or files.read(path) ~= owned[path]
+        then
+            occupied(path)
+        end
+    end
+end
+
+--- Stage all three outputs on the destination filesystem before replacing a previous export.
+function M.write_export(output, payload)
+    if output == "" then
+        fail("Choose a directory for the export.")
+    end
+    output = output:gsub("([^/])/+$", "%1")
+    if fs.is_symlink(output) then
+        occupied(output)
+    end
+    fs.mkdir_p(output)
+    local stage = output .. "/" .. write_directory
+    local made, reason = uv.fs_mkdir(stage, 448)
+    if not made then
+        fail("Cannot create export directory " .. stage .. ": " .. tostring(reason))
+    end
+    local saved, installed = {}, {}
+    local ok, message = pcall(function()
+        local previous = previous_export(output)
+        local manifest = output .. "/api.json"
+        if not previous and (fs.stat(manifest) or fs.is_symlink(manifest)) then
+            occupied(manifest)
+        end
+        for _, name in ipairs({ "guides", "examples" }) do
+            check_bundle(output .. "/" .. name, previous and previous[name])
+            write_bundle(stage, name, payload[name])
+        end
+        json.write(stage .. "/api.json", payload, 2, true)
+        fs.mkdir_p(stage .. "/previous")
+        for _, name in ipairs({ "guides", "examples", "api.json" }) do
+            local target = output .. "/" .. name
+            if fs.stat(target) then
+                assert(os.rename(target, stage .. "/previous/" .. name))
+                saved[#saved + 1] = name
+            end
+            if fs.stat(stage .. "/" .. name) then
+                assert(os.rename(stage .. "/" .. name, target))
+                installed[#installed + 1] = name
+            end
+        end
+    end)
+    if not ok then
+        for _, name in ipairs(installed) do
+            assert(os.rename(output .. "/" .. name, stage .. "/" .. name))
+        end
+        for _, name in ipairs(saved) do
+            assert(os.rename(stage .. "/previous/" .. name, output .. "/" .. name))
+        end
+    end
+    fs.remove_tree(stage)
+    if not ok then
+        error(message, 0)
     end
 end
 
@@ -467,10 +604,7 @@ function M.run(options)
     end
     local payload = M.build_payload(options.source, options.luals)
     if not options.check then
-        fs.mkdir_p(options.output)
-        json.write(options.output .. "/api.json", payload, 2, true)
-        write_bundle(options.output, "guides", payload.guides)
-        write_bundle(options.output, "examples", payload.examples)
+        M.write_export(options.output, payload)
     end
     local fields = 0
     for _, item in ipairs(payload.declarations) do
