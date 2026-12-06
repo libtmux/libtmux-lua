@@ -16,6 +16,7 @@ M.GATES = {
     "unit-all",
     "mid",
     "floor",
+    "docs-static",
     "format",
     "lint",
     "generated",
@@ -33,7 +34,7 @@ M.GATES = {
 function M.budget(gate)
     if gate == "unit" then
         return 5
-    elseif gate == "unit-all" or gate == "mid" then
+    elseif gate == "unit-all" or gate == "mid" or gate == "docs-static" then
         return 30
     end
     return 300
@@ -460,6 +461,14 @@ function M.steps(gate, options)
     local ctx = context(options)
     if gate == "mid" then
         return mid_steps(ctx)
+    elseif gate == "docs-static" then
+        local steps = { { argv = { M.tool("actionlint") }, timeout = 5 } }
+        for _, plan in ipairs({ format_steps, docs_steps, generated_steps }) do
+            for _, step in ipairs(plan(ctx)) do
+                steps[#steps + 1] = step
+            end
+        end
+        return steps
     elseif gate == "floor" then
         local steps = {}
         for _, name in ipairs({ "unit", "integration", "package" }) do

@@ -464,6 +464,47 @@ function checks.a_custom_ref_is_passed_as_given()
     test.assertEquals(#cells(result), 8)
 end
 
+function checks.classify_changes_only_skips_for_nonempty_doc_sets()
+    test.assertEquals(planner.classify_changes({}), "full")
+    test.assertEquals(
+        planner.classify_changes({
+            { status = "modified", filename = "docs/runtime.md" },
+            { status = "modified", filename = "README.md" },
+            { status = "modified", filename = "CHANGES.md" },
+            { status = "modified", filename = ".github/repository.json" },
+        }),
+        "docs-only"
+    )
+    test.assertEquals(
+        planner.classify_changes({
+            { status = "modified", filename = "docs/runtime.md" },
+            { status = "modified", filename = "lua/libtmux/init.lua" },
+        }),
+        "full"
+    )
+    test.assertEquals(
+        planner.classify_changes({
+            { status = "modified", filename = ".github/workflows/ci.yml" },
+        }),
+        "full"
+    )
+end
+
+function checks.pull_request_docs_only_runs_single_static_cell()
+    local result = run("pull_request", {
+        changed_files = {
+            { status = "modified", filename = "docs/runtime.md" },
+            { status = "modified", filename = "README.md" },
+        },
+    })
+    test.assertEquals(result.scope, "edges")
+    test.assertEquals(#cells(result), 1)
+    test.assertEquals(cells(result)[1].name, "Docs & Static")
+    test.assertEquals(cells(result)[1].gate, "docs-static")
+    test.assertEquals(cells(result)[1].lua, "luajit")
+    test.assertEquals(cells(result)[1].build, "none")
+end
+
 local NAMES = {}
 for name, check in pairs(checks) do
     NAMES[check] = name
