@@ -223,6 +223,12 @@ end
 function M.prepare(root, version, check)
     local source = M.identity(version)
     local spec = "rockspecs/libtmux-" .. version .. ".rockspec"
+    local tag = "refs/tags/" .. M.release_tag(version)
+    local tagged = shell.run({ "git", "rev-parse", "--verify", "--quiet", tag .. "^{commit}" }, {
+        cwd = root,
+    }) == 0
+    local rockspec = tagged and command({ "git", "show", tag .. ":" .. spec }, root)
+        or M.prepared_spec(root, version)
     local expected = {
         {
             "release.json",
@@ -232,7 +238,7 @@ function M.prepare(root, version, check)
             ) .. "\n",
         },
         { "lua/libtmux/init.lua", ('return { _VERSION = "%s" }\n'):format(source) },
-        { spec, M.prepared_spec(root, version) },
+        { spec, rockspec },
         { "CHANGES.md", M.release_notes(files.read(root .. "/CHANGES.md"), version) },
     }
     local changed, names = {}, {}
@@ -247,10 +253,6 @@ function M.prepare(root, version, check)
         refuse("release metadata drift: " .. table.concat(names, ", "))
     end
     if #changed > 0 and not check then
-        local tagged = shell.run(
-            { "git", "rev-parse", "--verify", "refs/tags/v" .. source },
-            { cwd = root }
-        ) == 0
         if tagged and fs.is_file(root .. "/" .. spec) then
             for _, row in ipairs(changed) do
                 if row[1] == spec then
