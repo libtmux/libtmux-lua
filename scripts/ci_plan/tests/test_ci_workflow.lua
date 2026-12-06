@@ -237,8 +237,14 @@ local function problems(ci, publish)
         if field(gate, "if") ~= "always()" then
             add("required: must run when a job it waits for failed")
         end
-        if not (has(gate, "NEEDS: ${{ toJSON(needs) }}") and has(gate, "ci_plan.lua verify")) then
-            add("required: must verify the needs context with the plan script")
+        if
+            not (
+                has(gate, "NEEDS: ${{ toJSON(needs) }}")
+                and has(gate, "jq -n")
+                and has(gate, "halt_error(1)")
+            )
+        then
+            add("required: must verify the needs context with jq")
         end
     end
 
@@ -544,30 +550,17 @@ function M.test_only_the_pull_request_reporter_selects_slim()
     test.assertEquals(field(split_jobs(PUBLISH).luarocks, "runs-on"), "ubuntu-24.04")
 end
 
-function M.test_the_slim_reporter_has_a_separate_luajit_cache()
+function M.test_the_slim_reporter_avoids_checkout_and_lua_tools()
     local action = files.read(repo.root .. "/.github/actions/lua-tools/action.yml")
-    test.assertEquals(action:match("\n  luajit%-cache%-suffix:\n.-\n    default: ([^\n]+)"), "''")
     local cache = assert(action:match("\n    %- uses: actions/cache@[^\n]+\n(.-)\n    %- "))
     test.assertStrContains(
         cache,
         "        path: |\n          .cache/source/luajit\n          .cache/toolchains/luajit-2.1\n"
     )
-    test.assertFalse(has(cache, "restore-keys"), "the LuaJIT cache requires its exact key")
-    test.assertStrContains(
-        cache,
-        "tool-luajit-${{ runner.os }}${{ inputs.luajit-cache-suffix }}-"
-            .. "${{ hashFiles('scripts/bootstrap/runtimes.lua') }}"
-    )
     local jobs = split_jobs(CI)
-    test.assertStrContains(
-        jobs.required,
-        "      - uses: ./.github/actions/lua-tools\n        with:\n"
-            .. "          luajit-cache-suffix: "
-            .. "${{ github.event_name == 'pull_request' && '-slim' || '' }}"
-    )
-    for _, workflow in ipairs({ jobs.plan, jobs.validate, PUBLISH }) do
-        test.assertFalse(has(workflow, "luajit-cache-suffix:"))
-    end
+    test.assertFalse(has(jobs.required, "actions/checkout"))
+    test.assertFalse(has(jobs.required, "lua-tools"))
+    test.assertStrContains(jobs.required, "jq -n")
 end
 
 function M.test_the_workflow_as_written_has_no_bare_boolean()
@@ -798,8 +791,7 @@ local MUTATIONS = {
     {
         "the required job stops verifying",
         function(ci, pub)
-            return replaced(ci, "run: luajit scripts/ci_plan/ci_plan.lua verify", "run: 'true'"),
-                pub
+            return replaced(ci, "halt_error(1)", "empty"), pub
         end,
         "must verify the needs context",
     },
