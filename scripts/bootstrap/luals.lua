@@ -29,6 +29,16 @@ function M.main()
     if not artifact then
         error("No pinned LuaLS bootstrap artifact for " .. host, 0)
     end
+    local prefix = repo.root .. "/.cache/tools/luals-" .. M.VERSION
+    local binary = prefix .. "/bin/lua-language-server"
+    local receipt = prefix .. "/.libtmux-luals.sha256"
+    if
+        files.exists(binary)
+        and files.exists(receipt)
+        and files.read(receipt):match("%x+") == artifact[2]
+    then
+        return
+    end
     local name = ("lua-language-server-%s-%s.tar.gz"):format(M.VERSION, artifact[1])
     local source = repo.root .. "/.cache/source"
     local archive = source .. "/" .. name
@@ -43,9 +53,9 @@ function M.main()
     if runtimes.sha256(archive) ~= artifact[2] then
         error("LuaLS artifact SHA256 mismatch", 0)
     end
-    local prefix = repo.root .. "/.cache/tools/luals-" .. M.VERSION
     shell.check({ "mkdir", "-p", prefix })
     shell.check({ "tar", "-xzf", archive, "-C", prefix })
+    files.write(receipt, artifact[2] .. "\n")
 end
 
 return M
