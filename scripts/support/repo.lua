@@ -1,3 +1,5 @@
+local shell = require("support.shell")
+
 local M = {}
 
 local function normalize(path)
@@ -20,7 +22,7 @@ local here =
 -- changes directory.
 local root = normalize(here .. "../..")
 if root:sub(1, 1) ~= "/" then
-    root = normalize(assert(os.getenv("PWD"), "PWD is unset") .. "/" .. root)
+    root = normalize(shell.cwd() .. "/" .. root)
 end
 M.root = root
 

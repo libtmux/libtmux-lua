@@ -21,6 +21,7 @@ local argparse = require("argparse")
 local files = require("support.files")
 local json = require("support.json")
 local release = require("release.release")
+local uv = require("support.uv")
 
 local cli =
     argparse("main.lua", "Prepare and validate LuaRocks release versions without publishing.")
@@ -48,7 +49,7 @@ if not parsed then
     os.exit(2)
 end
 
-local root = assert(os.getenv("PWD"), "PWD is unset")
+local root = assert(uv.cwd())
 local ok, failure = pcall(function()
     if arguments.target == "changelogs" then
         local failures = release.changelog_failures(root)
