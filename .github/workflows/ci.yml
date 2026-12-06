@@ -36,7 +36,7 @@ on:
       os:
         description: Runner image for the test jobs
         type: choice
-        options: [ubuntu-24.04, ubuntu-latest, ubuntu-22.04]
+        options: [ubuntu-24.04, ubuntu-24.04-arm, ubuntu-latest, ubuntu-22.04]
         default: ubuntu-24.04
       tmate:
         description: >-
