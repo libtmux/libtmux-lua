@@ -19,6 +19,7 @@ end
 local cases = {
     scalar_bytes = "scalar_bytes_absence_and_copied_results",
     scalar_scopes = "scalar_scope_inheritance_and_false",
+    colours = "colour_values_and_inheritance",
     arrays = "sparse_arrays_indexed_append_empty_and_unset",
     hook_storage = "hook_storage_canonical_reads_and_inheritance",
     hook_execution = "literal_and_custom_hook_execution",

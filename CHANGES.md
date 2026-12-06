@@ -42,6 +42,8 @@ Notable changes to `libtmux`.
   its partial output and reports an unknown effect. (#135)
 - Snapshots: A retained pane with an empty native PID has `pid = query.NULL`
   in pane rows. It no longer prevents reading a live sibling. (#133)
+- Settings: Reads of string-backed colour options such as `cursor-colour`
+  return the native value without tmux's display quotes. (#138)
 
 ## 0.1.1-1 (2026-11-01)
 

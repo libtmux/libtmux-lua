@@ -305,7 +305,7 @@ local function prepare(state, owned, family, kind, name, value, options)
 end
 
 local function decode_value(def, text, version)
-    if def.native_type == "string" then
+    if (def.storage_type or def.native_type) == "string" then
         return codec.decode_string(text, version)
     end
     if def.native_type == "command" then

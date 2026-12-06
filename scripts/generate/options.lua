@@ -90,6 +90,12 @@ local function is_integer(value)
     return type(value) == "number" and value % 1 == 0
 end
 
+-- tmux 3.8 marks string options used as colours with IS_COLOUR.
+local function is_string_backed_colour(item)
+    local flag = M.FLAGS.IS_COLOUR
+    return item.native_type == "colour" and item.flags_bits % (flag * 2) >= flag
+end
+
 local function check_definition(key, item)
     if not key:match("^d%d%d%d%d$") then
         invalid("invalid definition identity or fields")
@@ -117,16 +123,16 @@ local function check_definition(key, item)
             invalid("option flags must be booleans")
         end
     end
-    -- Releases from 3.8 mark a colour with IS_COLOUR on a string option.
-    local expected = (item.native_type == "colour" and item.flags_bits % 16 >= M.FLAGS.IS_COLOUR)
-            and M.FLAGS.IS_COLOUR
-        or 0
+    if not is_integer(item.flags_bits) then
+        invalid("option flags disagree with native bits")
+    end
+    local expected = is_string_backed_colour(item) and M.FLAGS.IS_COLOUR or 0
     for _, flag in ipairs({ "array", "hook", "style" }) do
         if item[flag] then
             expected = expected + M.FLAGS["IS_" .. flag:upper()]
         end
     end
-    if not is_integer(item.flags_bits) or item.flags_bits ~= expected then
+    if item.flags_bits ~= expected then
         invalid("option flags disagree with native bits")
     end
     if item.hook and (item.native_type ~= "command" or not item.array) then
@@ -357,6 +363,7 @@ local HEAD = {
     "---@class libtmux.OptionDescriptor",
     "---@field name string",
     "---@field native_type 'string'|'number'|'key'|'colour'|'flag'|'choice'|'command'",
+    "---@field storage_type? 'string' Native storage type for string-backed colours.",
     "---@field scope_bits integer",
     "---@field scopes ('server'|'session'|'window'|'pane')[]",
     "---@field flags_bits integer",
@@ -402,8 +409,21 @@ function M.generate_lua(data)
         end
         lines[#lines + 1] = ""
     end
+    local definition_keys = json.keys(data.definitions)
+    local definitions = json.object(definition_keys, {})
+    for _, key in ipairs(definition_keys) do
+        local item = data.definitions[key]
+        if is_string_backed_colour(item) then
+            local stored = { storage_type = "string" }
+            for field, value in pairs(item) do
+                stored[field] = value
+            end
+            item = json.object(json.keys(stored), stored)
+        end
+        definitions[key] = item
+    end
     lines[#lines + 1] = "---@type table<string, libtmux.OptionDescriptor>"
-    lines[#lines + 1] = "local definitions = " .. render.literal(data.definitions)
+    lines[#lines + 1] = "local definitions = " .. render.literal(definitions)
     local maps, map_keys, by_identity, release_keys = {}, {}, {}, {}
     for _, pin in ipairs(M.PINS) do
         local version = pin[1]

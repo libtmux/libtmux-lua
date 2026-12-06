@@ -24,6 +24,8 @@ records sorted by name.
 - Scalar `value` keeps booleans, integers and bytes. Choices use canonical
   names. Keys, colours, styles and command options return tmux's canonical
   text, which reads never execute.
+- On tmux 3.8, string-backed colours such as `cursor-colour` can hold a format
+  or an empty string. Reads return the stored text as a `colour` value.
 - Reads include inherited values. `inherit = false` inspects only the selected
   table. Local and inherited reads are separate observations, and tmux can
   change between them.
