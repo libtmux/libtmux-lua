@@ -10,6 +10,11 @@ local repo = require("support.repo")
 local CI = files.read(repo.root .. "/.github/workflows/ci.yml")
 local PUBLISH = files.read(repo.root .. "/.github/workflows/publish.yml")
 local MANIFEST = planner.load()
+local REQUIRED_IF = "    if: >-\n"
+    .. "      always() && !(((github.event_name == 'push'"
+    .. " && github.ref == 'refs/heads/master') || github.event_name == 'pull_request') &&\n"
+    .. "      (needs.plan.result == 'success' || needs.plan.result == 'cancelled') &&\n"
+    .. "      needs.validate.result == 'cancelled' && !failure())"
 local M = {}
 
 local function lines_of(text)
@@ -234,8 +239,8 @@ local function problems(ci, publish)
         if field(gate, "name") ~= "required" then
             add("required: the check keeps one stable name")
         end
-        if field(gate, "if") ~= "always()" then
-            add("required: must run when a job it waits for failed")
+        if not has(gate, "\n" .. REQUIRED_IF .. "\n") then
+            add("required: must report failures and skip a cancelled superseded validation")
         end
         if
             not (
@@ -294,10 +299,10 @@ local function problems(ci, publish)
         not (
             group
             and has(group, "github.event.pull_request.number || github.ref")
-            and progress == "true"
+            and progress == "${{ github.event_name == 'pull_request' }}"
         )
     then
-        add("a push and a pull request must still cancel the run they supersede")
+        add("a pull request must still cancel the run it supersedes")
     end
     local call = ci:match("\n  workflow_call:\n    inputs:\n      scope:\n(.-)\n%S")
     if not (call and has(call, "required: true")) then
@@ -552,7 +557,8 @@ end
 
 function M.test_the_slim_reporter_avoids_checkout_and_lua_tools()
     local action = files.read(repo.root .. "/.github/actions/lua-tools/action.yml")
-    local cache = assert(action:match("\n    %- uses: actions/cache@[^\n]+\n(.-)\n    %- "))
+    local cache =
+        assert(action:match("\n    %- id: cache\n      uses: actions/cache@[^\n]+\n(.-)\n    %- "))
     test.assertStrContains(
         cache,
         "        path: |\n          .cache/source/luajit\n"
@@ -644,7 +650,14 @@ end
 
 function M.test_ci_rehearses_pending_candidates_and_packages_tag_pushes()
     local validation = split_jobs(CI).validate
-    test.assertStrContains(validation, "fetch-depth: 0")
+    test.assertStrContains(
+        validation,
+        "fetch-depth: ${{ matrix.name == 'Outer current' && '0' || '1' }}"
+    )
+    test.assertStrContains(
+        validation,
+        "fetch-tags: ${{ matrix.name == 'Outer current' || matrix.gate == 'docs-static' }}"
+    )
     local steps = {}
     for _, step in ipairs(steps_of(validation)) do
         local name = step:match("^      %- name: ([^\n]+)")
@@ -783,12 +796,26 @@ local MUTATIONS = {
         function(ci, pub)
             return replaced(
                 ci,
-                "needs: [plan, validate]\n    if: always()\n",
+                "needs: [plan, validate]\n" .. REQUIRED_IF .. "\n",
                 "needs: [plan, validate]\n"
             ),
                 pub
         end,
-        "must run when a job it waits for failed",
+        "must report failures and skip a cancelled superseded validation",
+    },
+    {
+        "a superseded pull request or master push keeps its reporter",
+        function(ci, pub)
+            return replaced(ci, REQUIRED_IF, "    if: always()"), pub
+        end,
+        "must report failures and skip a cancelled superseded validation",
+    },
+    {
+        "the reporter ignores a failure when validate is cancelled",
+        function(ci, pub)
+            return replaced(ci, " && !failure())", ")"), pub
+        end,
+        "must report failures and skip a cancelled superseded validation",
     },
     {
         "the required job stops verifying",
@@ -863,9 +890,14 @@ local MUTATIONS = {
     {
         "a push no longer cancels its predecessor",
         function(ci, pub)
-            return replaced(ci, "cancel-in-progress: true", "cancel-in-progress: false"), pub
+            return replaced(
+                ci,
+                "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                "cancel-in-progress: false"
+            ),
+                pub
         end,
-        "must still cancel the run they supersede",
+        "must still cancel the run it supersedes",
     },
     {
         "the workflow_call scope is optional",

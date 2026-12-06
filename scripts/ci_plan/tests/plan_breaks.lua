@@ -572,6 +572,22 @@ local DELIBERATE_BREAKS = {
         gate_that_accepts_a_skip,
         checks.the_required_check_needs_the_plan_and_the_matrix,
     },
+    {
+        "classify_changes never returns docs-only",
+        "classify_changes",
+        function()
+            return "full"
+        end,
+        checks.classify_changes_only_skips_for_nonempty_doc_sets,
+    },
+    {
+        "docs-only PR skips the docs-static reduction",
+        "classify_changes",
+        function()
+            return "full"
+        end,
+        checks.pull_request_docs_only_runs_single_static_cell,
+    },
 }
 
 return DELIBERATE_BREAKS

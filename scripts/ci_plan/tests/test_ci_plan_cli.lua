@@ -167,4 +167,18 @@ function M.test_verify_reads_the_needs_context()
     test.assertEquals((main({ "verify" })), 1)
 end
 
+function M.test_plan_accepts_pr_files_json()
+    local path = os.tmpname()
+    local fh = assert(io.open(path, "w"))
+    fh:write('[{"status":"modified","filename":"docs/runtime.md"}]')
+    fh:close()
+    local status, printed = main({ "plan", "--event", "pull_request", "--pr-files", path })
+    os.remove(path)
+    test.assertEquals(status, 0)
+    local decoded = json.decode(printed)
+    test.assertEquals(decoded.scope, "edges")
+    test.assertEquals(#decoded.matrix.include, 1)
+    test.assertEquals(decoded.matrix.include[1].gate, "docs-static")
+end
+
 return M

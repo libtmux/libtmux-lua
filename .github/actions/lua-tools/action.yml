@@ -12,24 +12,32 @@ inputs:
     description: Optional suffix for LuaJIT caches on a different runner image.
     required: false
     default: ''
+  need-mise:
+    description: Whether callers still need mise installed when LuaJIT cache hits.
+    required: false
+    default: 'true'
 
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      with:
-        version: 2026.9.9
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           .cache/source/luajit
           .cache/toolchains/luajit-2.1
           .cache/rocks/luajit*
         key: tool-luajit-${{ runner.os }}-${{ runner.arch }}${{ inputs.luajit-cache-suffix }}-${{ inputs.groups }}-${{ hashFiles('scripts/bootstrap/runtimes.lua', 'scripts/bootstrap/rocks.lua') }}
+    - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      if: inputs.need-mise == 'true' || steps.cache.outputs.cache-hit != 'true'
+      with:
+        version: 2026.9.9
     - name: Build LuaJIT
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: lua scripts/bootstrap/bootstrap.lua runtimes luajit
     - name: Install the rocks
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         GROUPS_TO_INSTALL: ${{ inputs.groups }}

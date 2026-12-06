@@ -214,6 +214,62 @@ function M.unit_cells(manifest, scope)
     return cells
 end
 
+local function is_docs_path(path)
+    return path:match("^docs/") ~= nil
+        or path:match("%.md$") ~= nil
+        or path == "CHANGES.md"
+        or path == ".github/repository.json"
+end
+
+local function flatten_changed_files(changed)
+    if type(changed) ~= "table" or #changed == 0 then
+        return nil
+    end
+    local entries = {}
+    for _, item in ipairs(changed) do
+        if type(item) ~= "table" then
+            return nil
+        end
+        if item.filename ~= nil or item.status ~= nil then
+            entries[#entries + 1] = item
+        elseif #item > 0 then
+            for _, entry in ipairs(item) do
+                if type(entry) ~= "table" then
+                    return nil
+                end
+                entries[#entries + 1] = entry
+            end
+        else
+            return nil
+        end
+    end
+    return entries
+end
+
+--- Classifies PR changed files as `docs-only` when every entry modifies/adds only docs or
+--- repository metadata; any missing, deleted, renamed, or code/workflow path falls back to `full`.
+---@param changed? table[]
+---@return "docs-only"|"full"
+function M.classify_changes(changed)
+    local entries = flatten_changed_files(changed)
+    if not entries or #entries == 0 then
+        return "full"
+    end
+    for _, entry in ipairs(entries) do
+        local status = entry.status
+        local filename = entry.filename
+        if
+            (status ~= "modified" and status ~= "added")
+            or type(filename) ~= "string"
+            or filename == ""
+            or not is_docs_path(filename)
+        then
+            return "full"
+        end
+    end
+    return "docs-only"
+end
+
 -- A push runs both outer jobs on the edge releases. The full scope keeps the current one on the
 -- release the manifest pins it to.
 function M.outer_cells(manifest, scope, oldest, newest)
@@ -325,24 +381,33 @@ function M.plan(manifest, inputs)
         end
         cells = M.tmux_cells(manifest, versions, luas, nvims)
     else
-        cells = M.unit_cells(manifest, chosen)
-        extend(cells, M.outer_cells(manifest, chosen, edges[1], edges[#edges]))
-        if chosen == "full" then
-            extend(cells, M.tmux_cells(manifest, json.keys(manifest.refused), luas, nvims))
-            extend(cells, M.tmux_cells(manifest, manifest.table, luas, nvims))
+        local default_current = #luas == 1
+            and luas[1] == manifest.outer.current.lua
+            and #nvims == 1
+            and nvims[1] == manifest.outer.current.nvim
+        if
+            chosen == "edges"
+            and event == "pull_request"
+            and default_current
+            and M.classify_changes(inputs.changed_files) == "docs-only"
+        then
+            cells = { M.cell({ name = "Docs & Static", gate = "docs-static", lua = "luajit" }) }
         else
-            local edge_tmux = edges
-            local default_current = #luas == 1
-                and luas[1] == manifest.outer.current.lua
-                and #nvims == 1
-                and nvims[1] == manifest.outer.current.nvim
-            if default_current and #edges > 1 then
-                edge_tmux = {}
-                for index = 1, #edges - 1 do
-                    edge_tmux[index] = edges[index]
+            cells = M.unit_cells(manifest, chosen)
+            extend(cells, M.outer_cells(manifest, chosen, edges[1], edges[#edges]))
+            if chosen == "full" then
+                extend(cells, M.tmux_cells(manifest, json.keys(manifest.refused), luas, nvims))
+                extend(cells, M.tmux_cells(manifest, manifest.table, luas, nvims))
+            else
+                local edge_tmux = edges
+                if default_current and #edges > 1 then
+                    edge_tmux = {}
+                    for index = 1, #edges - 1 do
+                        edge_tmux[index] = edges[index]
+                    end
                 end
+                extend(cells, M.tmux_cells(manifest, edge_tmux, luas, nvims))
             end
-            extend(cells, M.tmux_cells(manifest, edge_tmux, luas, nvims))
         end
     end
     M.require_cells(cells)

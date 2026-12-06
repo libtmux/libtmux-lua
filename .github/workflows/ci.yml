@@ -57,7 +57,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # What a run covers is decided here from the tmux catalog,
@@ -67,6 +67,9 @@ jobs:
   plan:
     name: plan
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -81,6 +84,16 @@ jobs:
             data
             .tool-versions
       - uses: ./.github/actions/lua-tools
+        with:
+          need-mise: 'false'
+      - name: Read pull request files
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --paginate --slurp "repos/$REPOSITORY/pulls/$PR_NUMBER/files" > .cache/pr-files.json
       - name: Plan the run
         id: plan
         env:
@@ -100,6 +113,7 @@ jobs:
             --nvim "$NVIM" \
             --os "$IMAGE" \
             --tmate "$TMATE" \
+            --pr-files .cache/pr-files.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
 
@@ -126,7 +140,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.name == 'Outer current' && '0' || '1' }}
+          fetch-tags: ${{ matrix.name == 'Outer current' || matrix.gate == 'docs-static' }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: deps-cache
         with:
@@ -148,7 +163,7 @@ jobs:
       # lua.org times out from runners now and then; the SHA256 pins in
       # runtimes.lua still verify a restored archive.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.gate != 'unit-all' && steps.deps-cache.outputs.cache-hit != 'true'
+        if: matrix.gate != 'unit-all' && matrix.gate != 'docs-static' && steps.deps-cache.outputs.cache-hit != 'true'
         with:
           path: .cache/source/lua-*.tar.gz
           key: lua-source-${{ hashFiles('scripts/bootstrap/runtimes.lua') }}-${{ matrix.lua }}
@@ -171,16 +186,16 @@ jobs:
         if: matrix.gate != 'unit-all'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/runtime.log -- lua scripts/bootstrap/bootstrap.lua select-lua "$CI_LUA" --github-env="$GITHUB_ENV"
       - name: Install the test dependencies
-        if: matrix.gate != 'unit-all'
+        if: matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/dependencies.log -- lua scripts/bootstrap/bootstrap.lua rocks dev live --lua="$TEST_LUA"
       - name: Set up all unit Lua runtimes
         if: matrix.gate == 'unit-all'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/runtime.log -- luajit scripts/bootstrap/bootstrap.lua unit-setup --github-env="$GITHUB_ENV"
       - name: Install the Neovim host
-        if: matrix.gate != 'unit' && matrix.gate != 'unit-all'
+        if: matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/neovim.log -- luajit scripts/bootstrap/bootstrap.lua hosts "$CI_NVIM"
       - name: Build tmux
-        if: matrix.gate != 'unit' && matrix.gate != 'unit-all'
+        if: matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         id: tmux
         uses: libtmux/setup-tmux@96c8f0d575eae62d1c3419ef919b69ecc43f3cac # v0.1.0
         with:
@@ -194,30 +209,30 @@ jobs:
           version: ${{ matrix.client }}
           add-to-path: false
       - name: Select the tmux build
-        if: matrix.gate != 'unit' && matrix.gate != 'unit-all'
+        if: matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         env:
           TMUX_BUILT: ${{ steps.tmux.outputs.binary }}
         run: echo "LIBTMUX_TEST_TMUX=$TMUX_BUILT" >> "$GITHUB_ENV"
       - name: Select the client tmux build
-        if: matrix.client && matrix.gate != 'unit' && matrix.gate != 'unit-all'
+        if: matrix.client && matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         env:
           CLIENT_BUILT: ${{ steps.client.outputs.binary }}
         run: echo "CI_CLIENT_BIN=$CLIENT_BUILT" >> "$GITHUB_ENV"
       - name: Install stylua for the outer gate
-        if: matrix.gate == 'outer' && matrix.name != 'Outer floor'
+        if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: mise install stylua@2.4.0
       - name: Put stylua on the path
-        if: matrix.gate == 'outer' && matrix.name != 'Outer floor'
+        if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         run: mise where stylua@2.4.0 >> "$GITHUB_PATH"
       - name: Install actionlint for the outer gate
-        if: matrix.gate == 'outer' && matrix.name != 'Outer floor'
+        if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
         run: mise install actionlint@1.7.12
       - name: Put actionlint on the path
-        if: matrix.gate == 'outer' && matrix.name != 'Outer floor'
+        if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         run: mise where actionlint@1.7.12 >> "$GITHUB_PATH"
       - name: Build the pinned Lua 5.4.9 lint interpreter
         if: matrix.gate == 'outer' && matrix.name != 'Outer floor'
@@ -230,7 +245,7 @@ jobs:
         run: lua scripts/bootstrap/bootstrap.lua luals
       - name: Record tool identities
         env:
-          IDENTITY_NVIM: ${{ (matrix.gate != 'unit' && matrix.gate != 'unit-all') && format('.cache/toolchains/nvim-{0}/bin/nvim', matrix.nvim) || '' }}
+          IDENTITY_NVIM: ${{ (matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static') && format('.cache/toolchains/nvim-{0}/bin/nvim', matrix.nvim) || '' }}
           IDENTITY_TMUX: ${{ steps.tmux.outputs.binary }}
           IDENTITY_CLIENT: ${{ steps.client.outputs.binary }}
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/identity.log -- luajit scripts/ci_plan/ci_plan.lua identity --lua "$TEST_LUA" --tmux "$IDENTITY_TMUX" --client "$IDENTITY_CLIENT" --nvim "$IDENTITY_NVIM"
@@ -241,10 +256,10 @@ jobs:
         with:
           limit-access-to-actor: true
       - name: Run the unit gate
-        if: matrix.gate == 'unit' || matrix.gate == 'unit-all'
+        if: matrix.gate == 'unit' || matrix.gate == 'unit-all' || matrix.gate == 'docs-static'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua "$CI_GATE" --lua "$TEST_LUA"
       - name: Run the ${{ matrix.gate }} gate
-        if: matrix.gate != 'unit' && matrix.gate != 'unit-all'
+        if: matrix.gate != 'unit' && matrix.gate != 'unit-all' && matrix.gate != 'docs-static'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua "${{ matrix.name == 'Outer floor' && 'floor' || matrix.gate }}" --lua "$TEST_LUA" --nvim ".cache/toolchains/nvim-$CI_NVIM/bin/nvim"
       - name: Run the refusal check with a newer client
         if: matrix.client
@@ -253,7 +268,7 @@ jobs:
           LIBTMUX_REFUSAL_MAX_MS: '500'
         run: luajit scripts/ci_plan/ci_plan.lua log .cache/ci/mixed-client.log -- luajit scripts/check/check.lua refusal --lua "$TEST_LUA" --nvim ".cache/toolchains/nvim-$CI_NVIM/bin/nvim"
       - name: Retain diagnostics
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-${{ strategy.job-index }}
@@ -299,7 +314,10 @@ jobs:
   required:
     name: required
     needs: [plan, validate]
-    if: always()
+    if: >-
+      always() && !(((github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'pull_request') &&
+      (needs.plan.result == 'success' || needs.plan.result == 'cancelled') &&
+      needs.validate.result == 'cancelled' && !failure())
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
