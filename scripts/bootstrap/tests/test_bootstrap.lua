@@ -189,12 +189,12 @@ function M.test_luals_skips_install_when_binary_and_receipt_match()
     local saved_root = repo.root
     local saved_download = runtimes.download_command
     repo.root = root
-    runtimes.download_command = function()
+    rawset(runtimes, "download_command", function()
         error("download should be skipped when LuaLS binary and receipt match", 0)
-    end
+    end)
     local ok, err = pcall(luals.main)
     repo.root = saved_root
-    runtimes.download_command = saved_download
+    rawset(runtimes, "download_command", saved_download)
     shell.run({ "rm", "-rf", root })
     test.assertTrue(ok, tostring(err))
 end
