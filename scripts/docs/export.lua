@@ -440,11 +440,19 @@ function M.build_payload(source, luals)
         annotate(temporary .. "/source/lua")
         fs.mkdir_p(temporary .. "/output")
         fs.mkdir_p(temporary .. "/log")
+        -- Keep named types in the exported signatures.
+        local config = {}
+        for name, value in pairs(json.read(repo.root .. "/.luarc.json")) do
+            config[name] = value
+        end
+        config["hover.expandAlias"] = false
+        local config_path = temporary .. "/source/.luarc.json"
+        json.write(config_path, config)
         local code, output = shell.run({
             luals,
             "--doc=" .. temporary .. "/source/lua",
             "--doc_out_path=" .. temporary .. "/output",
-            "--configpath=" .. repo.root .. "/.luarc.json",
+            "--configpath=" .. config_path,
             "--logpath=" .. temporary .. "/log",
         }, { cwd = source })
         if code ~= 0 then
