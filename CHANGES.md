@@ -22,6 +22,13 @@ Notable changes to `libtmux`.
   `examples/api/run.sh`, which needed `sh` and `perl`, is removed. Run a program
   with `lua examples/api/connect.lua`. The programs find tmux on `PATH`
   and no longer read `TMUX_SOCKET`. (#103, #109)
+- Examples: by default each program starts and stops its own server, so
+  `examples/api/run.sh`, which needed `sh` and `perl`, is removed. Run a program
+  with `lua examples/api/connect.lua`; `TMUX_BIN` still selects another tmux,
+  and `TMUX_SOCKET` is no longer read. (#103)
+- Examples: set `LIBTMUX_SOCKET_PATH` to an existing server's socket to have
+  `connect.lua` find and print the `work` session there. The example leaves
+  that server running. (#116)
 - Docs: the README shows `Pane:resize` and `Window:resize` with a new tested
   program, `examples/api/resize.lua`, and links the kill, option and hook
   methods.

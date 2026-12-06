@@ -8,19 +8,25 @@ local function must(value, err)
 end
 
 must(adapter.run(function(runtime)
-    local owned = must(runtime:start_server():await())
-    local session = { name = "demo", argv = { "/bin/cat" } }
-    must(owned.server:new_session(session):await())
+    local socket = os.getenv("LIBTMUX_SOCKET_PATH")
+    local owned
+    if not socket or socket == "" then
+        owned = must(runtime:start_server():await())
+        local session = { name = "work", argv = { "/bin/cat" } }
+        must(owned.server:new_session(session):await())
+        socket = owned.socket_path
+    end
 
-    -- A second handle reaches the same daemon and leaves it running on close.
-    local target = { socket_path = owned.socket_path }
+    local target = { socket_path = socket }
     local server = must(runtime:connect(target):await())
     local snapshot = must(server:snapshot({ strict = true }):await())
-    local demo = snapshot.sessions:where({ name = "demo" })
-    assert(#demo == 1, "demo session is missing")
-    print("connected")
-
     must(server:close():await())
-    must(owned:stop():await())
+    local work = snapshot.sessions:where({ name = "work" })
+    assert(work[1], "The work session does not exist")
+    print(work[1].name)
+
+    if owned then
+        must(owned:stop():await())
+    end
     return true
 end))

@@ -32,8 +32,8 @@
         "libtmux.OwnedServer.socket_path"
       ],
       "file": "examples/api/connect.lua",
-      "description": "Connect a second handle to a running tmux daemon without taking ownership of it.",
-      "stdout": "connected\n"
+      "description": "Find the session named work on a supplied tmux socket or try it on a private server.",
+      "stdout": "work\n"
     },
     {
       "id": "snapshot",
