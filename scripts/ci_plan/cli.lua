@@ -21,6 +21,7 @@ local function parser()
     plan:option("--nvim", "comma-separated Neovim versions for the tmux jobs"):default("")
     plan:option("--os", "runner image"):default("")
     plan:option("--tmate", "off, before-tests or on-failure"):default("")
+    plan:option("--pr-files", "JSON array of changed pull request files"):default("")
     plan:option("--github-output", "the GITHUB_OUTPUT file")
     plan:option("--summary", "the GITHUB_STEP_SUMMARY file")
     cli:command("verify", "Check the NEEDS environment variable.")
@@ -87,6 +88,13 @@ function M.main(argv, context)
     end
 
     local planned, result = xpcall(function()
+        local changed_files
+        if arguments.pr_files ~= "" and files.exists(arguments.pr_files) then
+            local ok_json, decoded = pcall(json.read, arguments.pr_files)
+            if ok_json then
+                changed_files = decoded
+            end
+        end
         return planner.plan(planner.load(), {
             event = arguments.event,
             scope = arguments.scope,
@@ -95,6 +103,7 @@ function M.main(argv, context)
             nvim = arguments.nvim,
             image = arguments.os,
             tmate = arguments.tmate,
+            changed_files = changed_files,
         })
     end, traceback_unless_refused)
     if not planned then

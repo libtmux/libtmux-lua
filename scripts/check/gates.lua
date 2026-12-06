@@ -16,6 +16,7 @@ M.GATES = {
     "unit-all",
     "mid",
     "floor",
+    "docs-static",
     "format",
     "lint",
     "generated",
@@ -33,7 +34,7 @@ M.GATES = {
 function M.budget(gate)
     if gate == "unit" then
         return 5
-    elseif gate == "unit-all" or gate == "mid" then
+    elseif gate == "unit-all" or gate == "mid" or gate == "docs-static" then
         return 30
     end
     return 300
@@ -452,6 +453,12 @@ local function mid_steps(ctx)
     return steps
 end
 
+local function append_steps(dst, src)
+    for _, step in ipairs(src) do
+        dst[#dst + 1] = step
+    end
+end
+
 --- The steps of one gate, in order. `mid` and `outer` are the other gates in sequence.
 ---@param gate string
 ---@param options check.Options
@@ -460,6 +467,12 @@ function M.steps(gate, options)
     local ctx = context(options)
     if gate == "mid" then
         return mid_steps(ctx)
+    elseif gate == "docs-static" then
+        local steps = { { argv = { M.tool("actionlint") }, timeout = 5 } }
+        append_steps(steps, format_steps())
+        append_steps(steps, docs_steps())
+        append_steps(steps, generated_steps(ctx))
+        return steps
     elseif gate == "floor" then
         local steps = {}
         for _, name in ipairs({ "unit", "integration", "package" }) do
