@@ -14,7 +14,7 @@ M.EVENT_SCOPES = {
     schedule = "full",
 }
 M.TMATE_MODES = { "off", "before-tests", "on-failure" }
-M.RUNNERS = { "ubuntu-24.04", "ubuntu-latest", "ubuntu-22.04" }
+M.RUNNERS = { "ubuntu-24.04", "ubuntu-24.04-arm", "ubuntu-latest", "ubuntu-22.04" }
 
 -- A mistyped list should fail rather than fan out into a huge matrix.
 M.MAX_CUSTOM_LEGS = 12
