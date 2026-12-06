@@ -24,6 +24,8 @@ endpoint owns at most eight observation clients.
 The observation offers:
 
 - `watch_pane(pane, options)`: a ready pane-output watch.
+- `watch_pane_lines(pane, options)`: a ready watch for complete lines from a
+  pane.
 - `watch_notifications(options)`: a ready notification watch that keeps
   unknown events and raw lines.
 - `subscribe_format(pane, field_names, options)`: a typed format watch over
@@ -104,6 +106,55 @@ Event fields:
   other field behavior show in the values. Closing a format watch unregisters
   it.
 
+## Wait for a result line
+
+Open a line watch before sending the request. Give the read a literal reply
+prefix and a timeout in milliseconds.
+
+<!-- excerpt: examples/api/read_pane_line.lua -->
+
+```lua
+    local lines = must(observation:watch_pane_lines(pane):await())
+    must(pane:send_text("sum 19 23"):await())
+    must(pane:send_keys({ "Enter" }):await())
+    local line, err = lines:next({ prefix = "result=", timeout = 5000 }):await()
+```
+
+The [example](../examples/api/read_pane_line.lua) runs a calculator in a
+private server and prints `result=42`. The terminal may echo the request
+and the app may print progress lines. Choose a prefix the app reserves for
+replies.
+
+```console
+$ lua examples/api/read_pane_line.lua
+```
+
+- `lines:next()` returns a Request for the next line in order. It joins
+  output across events and removes the LF and one preceding CR, if present.
+  Empty lines return an empty string. Other bytes remain as received.
+- The first line starts at the first byte received by the watch. If it
+  opens while a line is being printed, that line can start mid-record.
+- With `prefix`, a read consumes earlier lines until it finds a match.
+  Chatter uses the same deadline. Use `timeout` from submission or an
+  absolute monotonic `deadline`. With neither option it waits until a
+  matching line or a closed watch.
+- A read that times out returns `deadline_exceeded`. A timeout or
+  cancellation keeps the current partial line and any unread lines for
+  the next call. Lines already skipped by a prefix stay consumed.
+- One read may be pending per line watch. A second returns
+  `concurrent_read`. A separate `watch_pane` on the same pane has its own
+  queue. Closing the line watch normally returns `nil, nil` to its reader.
+
+Line watches allow 64 KiB before each LF, including a CR
+(`max_line_bytes`). They queue at most 1,024 framed lines (`max_lines`)
+and 1 MiB total (`max_bytes`), including input chunks held during framing,
+partial lines and buffer overhead.
+
+The runtime dispatches framing and prefix searches in slices. A long line
+gets a fresh slice when its fragments must be joined into one Lua string.
+Exceeding a watch's buffer limit or losing coverage closes it with
+`observation_gap` and discards its buffered output.
+
 ## Bounds and ownership
 
 Defaults:
@@ -118,10 +169,10 @@ Defaults:
 - Each claim, shared attachment and public watch takes one runtime resource
   slot. The runtime allows 128 in total. Runtime byte and logical-request
   limits also apply, and watch bytes include event metadata.
-- Overflow closes the affected watch with `observation_gap`, and the partial
-  result reports the discarded event count and decoded pane bytes. Other
-  watches and the shared reader continue. tmux's `%pause` also breaks pane
-  continuity.
+- Overflow closes the affected watch with `observation_gap`. On an event
+  watch, the partial result reports the discarded event count and decoded
+  pane bytes. Other watches and the shared reader continue. tmux's `%pause`
+  also breaks pane continuity.
 - There is no silent drop, no output coalescing, and no claim that tmux pause
   is lossless backpressure.
 - The reader parses bounded slices whether or not watches are consumed.

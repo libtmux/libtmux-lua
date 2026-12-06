@@ -6,6 +6,7 @@
 --                                           decoder passes: NUL, 1, LF, CR, backslash, 255, "DONE"
 --   output.lua rows COUNT ROW TEXT          prints COUNT lines of ROW, then TEXT, then stays
 --   output.lua wait TEXT TMUX SOCKET NAME   prints TEXT, waits until NAME is signalled, exits 0
+--   output.lua reply                       reads two inputs and splits a reply between them
 local mode = ...
 local common = dofile(debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") .. "/common.lua")
 
@@ -32,6 +33,15 @@ elseif mode == "wait" then
     local _, text, binary, socket, name = ...
     common.write(text)
     assert(common.run(binary, { "-N", "-S", socket, "wait-for", name }) == 0, "wait-for failed")
+elseif mode == "reply" then
+    common.write("READY\n")
+    local a, b = assert(io.read("*l")):match("^sum (%d+) (%d+)$")
+    assert(a and b, "expected sum and two integers")
+    common.binary()
+    common.write("working\r\nresult=\195")
+    assert(common.read_until("\r") == "continue\r", "expected reply acknowledgement")
+    common.write(("\169=%d\r\nnext line\r\n"):format(tonumber(a) + tonumber(b)))
+    common.idle()
 else
     error("unknown mode " .. tostring(mode))
 end
