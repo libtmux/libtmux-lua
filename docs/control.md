@@ -67,7 +67,8 @@ Coverage:
 absolute monotonic `deadline` also works.
 
 - Only one read may be pending per watch; another returns `concurrent_read`.
-- Cancelling a read detaches that waiter and leaves the watch usable.
+- Cancellation or deadline expiry detaches that waiter. The next read can
+  receive events still buffered by the watch.
 - `watch:close()` is explicit and idempotent. A watch you closed returns
   `nil, nil`. A lost connection returns `nil, err`.
 

@@ -165,6 +165,10 @@ local function deliver(watch, event)
     if watch.closed then
         return
     end
+    local pending = watch.waiter
+    if pending and pending.request:_expire_if_due() then
+        pending = nil
+    end
     local state, bytes = watch.owner, cost(event)
     local data_bytes = #(event.data or "")
     local retained, err
@@ -181,8 +185,7 @@ local function deliver(watch, event)
         )
         return
     end
-    if watch.waiter then
-        local pending = watch.waiter
+    if pending then
         watch.waiter = nil
         local transferred, transfer_error = state.budget:transfer(pending.request, bytes)
         if transferred then

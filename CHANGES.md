@@ -25,6 +25,9 @@ Notable changes to `libtmux`.
 - `luajit scripts/check/check.lua package` and `luajit scripts/package/main.lua`
   now build and install the checkout's SCM rock and run its examples. Use
   `luajit scripts/package/main.lua --release` to check the numbered rock.
+- Control: `Watch:next` returns `deadline_exceeded` when dispatch or output
+  delivery reaches its deadline. Pending output stays available to the next
+  read. (#136)
 
 ## 0.1.1-1 (2026-11-01)
 

@@ -260,6 +260,59 @@ function M.test_only_one_pending_next_and_cancellation_detaches_without_closing_
     t.assertTrue(f.root:is_retired())
 end
 
+function M.test_pending_raw_read_keeps_late_events_for_the_next_read()
+    for _, arrival in ipairs({ 4, 5, 6 }) do
+        local f = fixture(function(state)
+            local watch = assert(state.observer:watch_pane(state.pane):await())
+            state.pending = watch:next({ deadline = 5 })
+            local event, err = state.pending:await()
+            if arrival >= 5 then
+                t.assertNil(event, "a pending read consumed data at or after its deadline")
+                t.assertEquals(assert(err).code, "deadline_exceeded")
+                t.assertEquals(err.operation, "watch.next")
+                t.assertEquals(err.effect, "not_sent")
+                event = assert(watch:next():await())
+            else
+                t.assertNil(err)
+            end
+            t.assertEquals(assert(event).data, "first")
+            t.assertEquals(assert(watch:next():await()).data, "second")
+        end, nil, true)
+        t.assertFalse(assert(f.pending):is_settled())
+        -- Process output before the host delivers the due timer.
+        f.driver.time = arrival
+        f.uv.pipes[2].read(nil, "%output %0 first\n%output %0 second\n")
+        f.driver:drain()
+        f.driver:advance(10)
+        local _, err = f.root:result()
+        t.assertNil(err, tostring(err))
+        t.assertTrue(f.root:is_retired())
+        t.assertEquals(f.runtime:stats().bytes, 0)
+    end
+end
+
+function M.test_pending_raw_read_expires_before_late_output_overflows_the_watch()
+    local f = fixture(function(state)
+        local watch = assert(state.observer:watch_pane(state.pane, { max_bytes = 1 }):await())
+        state.pending = watch:next({ timeout = 5 })
+        local event, err = state.pending:await()
+        t.assertNil(event)
+        t.assertEquals(assert(err).code, "deadline_exceeded")
+        event, err = watch:next():await()
+        t.assertNil(event)
+        t.assertEquals(assert(err).code, "observation_gap")
+        t.assertEquals(err.partial.dropped_events, 1)
+    end, nil, true)
+    t.assertFalse(assert(f.pending):is_settled())
+    f.driver.time = 5
+    f.uv.pipes[2].read(nil, "%output %0 late\n")
+    f.driver:drain()
+    local _, err = f.root:result()
+    t.assertNil(err, tostring(err))
+    t.assertTrue(f.root:is_retired())
+    t.assertEquals(f.runtime:stats().bytes, 0)
+end
+
 function M.test_live_opaque_results_keep_their_closed_state_after_collection()
     local function returned()
         local f = fixture(function(state)

@@ -300,6 +300,97 @@ function tests.test_deadlines_cover_pending_and_started_requests()
     lu.assertFalse(root:is_retired())
 end
 
+function tests.test_dispatch_at_deadline_cancels_before_start()
+    local rt, driver = fixture({ max_active = 1 })
+    local started, completed = {}, {}
+    local function submit(method, name, deadline)
+        local request = method(rt, {
+            bytes = 1,
+            deadline = deadline,
+            operation = name,
+            effect = "not_sent",
+            start = function(settle, retire)
+                started[#started + 1] = name
+                settle(name)
+                retire()
+            end,
+        })
+        request:on_complete(function(_, err)
+            completed[#completed + 1] = { name, err }
+        end)
+        return request
+    end
+    local logical, admitted, ordinary, cancelled
+    local root = rt:start(function()
+        logical = submit(rt._logical_request, "logical", 5)
+        admitted = submit(rt._request, "admitted", 5)
+        ordinary = submit(rt._request, "ordinary", 6)
+        cancelled = submit(rt._logical_request, "cancelled", 5)
+        lu.assertTrue(cancelled:cancel("caller cancelled"))
+        lu.assertEquals(completed, {})
+    end)
+    driver:step()
+    -- An already queued dispatch runs before the due timer callbacks.
+    driver:advance(5)
+    lu.assertEquals(started, { "ordinary" })
+    local cancellation = select(2, cancelled:result())
+    lu.assertEquals(cancellation.code, "cancelled")
+    local _, logical_error = logical:result()
+    local _, admitted_error = admitted:result()
+    for _, err in ipairs({ logical_error, admitted_error }) do
+        lu.assertEquals(err.code, "deadline_exceeded")
+        lu.assertEquals(err.effect, "not_sent")
+    end
+    lu.assertEquals(logical_error.operation, "logical")
+    lu.assertEquals(admitted_error.operation, "admitted")
+    lu.assertEquals(ordinary:result(), "ordinary")
+    lu.assertEquals(completed, {
+        { "cancelled", cancellation },
+        { "logical", logical_error },
+        { "admitted", admitted_error },
+        { "ordinary" },
+    })
+    lu.assertTrue(root:is_retired())
+    lu.assertEquals(rt:stats().bytes, 0)
+end
+
+function tests.test_expired_pending_request_releases_its_slot_to_the_next_request()
+    local rt, driver = fixture({ max_active = 1 })
+    local first, expired, next_request
+    local root = rt:start(function()
+        first = operation(rt)
+        expired = rt:_request({
+            deadline = 5,
+            start = function(settle, retire)
+                settle("expired transport started")
+                retire()
+            end,
+        })
+        next_request = rt:_request({
+            deadline = 6,
+            start = function(settle, retire)
+                settle("next transport started")
+                retire()
+            end,
+        })
+    end)
+    driver:drain()
+    lu.assertEquals(rt:stats().pending, 2)
+    -- Admission after the clock advanced can precede delivery of the due timer.
+    driver.time = 5
+    first.settle(true)
+    first.retire()
+    lu.assertEquals(rt:stats().pending, 1)
+    driver:advance(0)
+    local value, err = expired:result()
+    lu.assertNil(value)
+    lu.assertEquals(err.code, "deadline_exceeded")
+    lu.assertTrue(expired:is_retired())
+    lu.assertEquals(next_request:result(), "next transport started")
+    lu.assertTrue(root:is_retired())
+    lu.assertEquals(rt:stats().active, 0)
+end
+
 function tests.test_callback_failure_is_supervised_and_dispatch_is_fair()
     local rt, driver = fixture({ dispatch_budget = 2 })
     local calls, unrelated, op
