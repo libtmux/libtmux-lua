@@ -9,11 +9,41 @@ own storage scope.
 - A scope that conflicts with the handle or the built-in definition fails
   before I/O.
 
-The [release catalog](options-reference.md) lists exact names, types and scopes
-per tmux release. Names do not accept tmux's abbreviations, and an unknown
-release fails with `unsupported_version`. User options take names such as
-`@project_name`: ASCII letters, digits, underscores, dots and hyphens after
-`@`. Broader names return `unsupported_name`.
+Names use the canonical spellings in the [release catalog](options-reference.md).
+User options take names such as `@project_name`. Use ASCII letters, digits,
+underscores, dots and hyphens after `@`. Broader names return `unsupported_name`.
+
+## Inspect settings without a server
+
+`libtmux.option_names(release)` and `libtmux.hook_names(release)` return sorted
+lists of built-in names. `libtmux.setting_descriptor(release, name)` returns a
+copy of the built-in setting's type, scopes and any choices or bounds.
+
+<!-- example: examples/settings_catalog.lua -->
+
+```lua
+local tmux = require("libtmux")
+
+for _, release in ipairs({ "3.3a", "3.8" }) do
+    local options = assert(tmux.option_names(release))
+    local hooks = assert(tmux.hook_names(release))
+    local schema = assert(tmux.setting_descriptor(release, "allow-passthrough"))
+    local counts = ("%d options  %d hooks"):format(#options, #hooks)
+    print(release .. "  " .. counts .. "  allow-passthrough " .. schema.native_type)
+end
+```
+
+```console
+$ lua examples/settings_catalog.lua
+3.3a  116 options  65 hooks  allow-passthrough flag
+3.8  183 options  89 hooks  allow-passthrough choice
+```
+
+The catalog requires the exact tmux release, including any letter suffix.
+For an unlisted release such as `3.8a`, these methods return `nil, err` with
+code `unsupported_version`. The error names the release and reports that its
+settings are unknown. A name absent from a listed release returns
+`unknown_option`. Live get and set methods also accept custom `@` names.
 
 ## Read a setting
 

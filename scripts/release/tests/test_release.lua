@@ -164,6 +164,21 @@ function M.test_check_rejects_runtime_drift_without_repairing_it()
     test.assertEquals(snapshot(root), before)
 end
 
+function M.test_preparing_a_version_keeps_the_public_settings_api()
+    local init = "lua/libtmux/init.lua"
+    local source = [[
+local M = { _VERSION = "scm" }
+function M.option_names() return { "mouse" } end
+return M
+]]
+    write(root, init, source)
+    local ok, err = prepare(root, "0.1.0alpha1-1")
+    test.assertTrue(ok, tostring(err))
+    local prepared_module = assert(loadfile(root .. "/" .. init))()
+    test.assertEquals(prepared_module._VERSION, "0.1.0alpha1")
+    test.assertEquals(prepared_module.option_names(), { "mouse" })
+end
+
 function M.test_dated_release_preserves_notes_and_pending_changes()
     start_prepared()
     for _, pending in ipairs({ "", "- Next release change.\n\n" }) do

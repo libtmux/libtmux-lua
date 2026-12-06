@@ -230,6 +230,13 @@ function M.prepare(root, version, check)
     }) == 0
     local rockspec = tagged and command({ "git", "show", tag .. ":" .. spec }, root)
         or M.prepared_spec(root, version)
+    local init = "lua/libtmux/init.lua"
+    local text = files.read(root .. "/" .. init)
+    local updated_init, count =
+        text:gsub('(%f[%w_]_VERSION%s*=%s*)"[^"\r\n]*"', '%1"' .. source .. '"')
+    if count ~= 1 then
+        refuse(init .. " needs one _VERSION assignment")
+    end
     local expected = {
         {
             "release.json",
@@ -238,7 +245,7 @@ function M.prepare(root, version, check)
                 2
             ) .. "\n",
         },
-        { "lua/libtmux/init.lua", ('return { _VERSION = "%s" }\n'):format(source) },
+        { init, updated_init },
         { spec, rockspec },
         { "CHANGES.md", M.release_notes(files.read(root .. "/CHANGES.md"), version) },
     }
