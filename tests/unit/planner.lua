@@ -102,6 +102,7 @@ function M.test_auto_only_prunes_necessary_conjuncts_and_require_refuses_residua
         { title = "#{pane_id},#(unsafe)" },
         { id = "%0},#{pane_id}" },
         { dead_status = query.NULL },
+        { pid = query.NULL },
         { width = 1.5 },
         { width = 9007199254740992 },
         { width = { gt = 5 } },

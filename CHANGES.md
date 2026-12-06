@@ -40,6 +40,8 @@ Notable changes to `libtmux`.
 - Runtime: Pane waits distinguish `stale_generation` after an endpoint
   change from a confirmed daemon exit. An interrupted command group keeps
   its partial output and reports an unknown effect. (#135)
+- Snapshots: A retained pane with an empty native PID has `pid = query.NULL`
+  in pane rows. It no longer prevents reading a live sibling. (#133)
 
 ## 0.1.1-1 (2026-11-01)
 
