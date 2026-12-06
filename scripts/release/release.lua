@@ -4,7 +4,7 @@ local fs = require("support.fs")
 local json = require("support.json")
 local repo = require("support.repo")
 local runtime = require("support.runtime")
-local shell = require("support.shell")
+local proc = require("support.proc")
 
 local M = {}
 
@@ -137,7 +137,7 @@ function M.changelog_failures(root)
 end
 
 local function command(argv, options)
-    local code, output = shell.run(argv, options)
+    local code, output = proc.output(argv, options)
     if code ~= 0 then
         refuse(output:match("^%s*(.-)%s*$"))
     end
@@ -234,8 +234,10 @@ function M.prepare(root, version, check)
     local spec = "rockspecs/libtmux-" .. version .. ".rockspec"
     local tag = "refs/tags/" .. M.release_tag(version)
     local git = git_options(root)
-    local tagged = shell.run({ "git", "rev-parse", "--verify", "--quiet", tag .. "^{commit}" }, git)
-        == 0
+    local tagged = proc.output(
+        { "git", "rev-parse", "--verify", "--quiet", tag .. "^{commit}" },
+        git
+    ) == 0
     local rockspec = tagged and command({ "git", "show", tag .. ":" .. spec }, git)
         or M.prepared_spec(root, version)
     local init = "lua/libtmux/init.lua"
@@ -295,7 +297,6 @@ end
 ---@return boolean
 function M.candidate_pending(root)
     local ref = "refs/tags/" .. M.release_tag(M.candidate(root))
-    local proc = require("support.proc")
     local options = repo.git_options(root)
     local env = proc.environment()
     for _, name in ipairs(options.unset) do
@@ -347,7 +348,7 @@ function M.verify_artifacts(root, directory, head)
     local sums = {}
     for _, name in ipairs(json.keys(manifest.artifacts)) do
         local digest = manifest.artifacts[name]
-        if shell.sha256(directory .. "/" .. name) ~= digest then
+        if files.sha256(directory .. "/" .. name) ~= digest then
             refuse("artifact checksum mismatch: " .. name)
         end
         sums[#sums + 1] = digest .. "  " .. name .. "\n"
@@ -395,14 +396,16 @@ function M.verify_release(root, event, commit, artifacts)
         refuse("release checkout must be clean")
     end
     if
-        shell.run({ "git", "merge-base", "--is-ancestor", head, "refs/remotes/origin/master" }, git)
-        ~= 0
+        proc.output(
+            { "git", "merge-base", "--is-ancestor", head, "refs/remotes/origin/master" },
+            git
+        ) ~= 0
     then
         refuse("release commit must be on origin/master")
     end
     if
         revision > 1
-        and shell.run(
+        and proc.output(
                 { "git", "merge-base", "--is-ancestor", "refs/tags/v" .. source, head },
                 git
             )
@@ -494,7 +497,7 @@ end
 ---@param argv string[]
 ---@return support.RunResult
 local function run_attached(argv)
-    return require("support.proc").run(argv, { inherit = true })
+    return proc.run(argv, { inherit = true })
 end
 
 ---@param argv string[]
