@@ -4,6 +4,10 @@ Notable changes to `libtmux`.
 
 ## Unreleased
 
+## 0.2.0alpha2-1
+
+- CI: grant pull-requests: read when Publish calls ci.yml so tag pushes and release validation dispatches start cleanly.
+
 ## 0.2.0alpha1-1
 
 - Docs: the README starts with a calculator in a private tmux pane. Run it
