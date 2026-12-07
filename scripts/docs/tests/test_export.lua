@@ -3,6 +3,7 @@ local export = require("docs.export")
 local files = require("support.files")
 local fs = require("support.fs")
 local json = require("support.json")
+local release = require("release.release")
 local repo = require("support.repo")
 local M = {}
 
@@ -437,8 +438,8 @@ end
 function M.test_the_rock_metadata_and_bundles_come_from_the_checkout()
     local metadata = export.rock_metadata(repo.root)
     test.assertEquals(metadata.name, "libtmux")
-    test.assertStrMatches(metadata.version, "%d+%.%d+%.%d+%-%d+")
-    test.assertStrMatches(metadata.source_tag, "v%d+%.%d+%.%d+")
+    local source = release.identity(metadata.version)
+    test.assertEquals(metadata.source_tag, "v" .. source)
     local guides = export.content_files(repo.root, { { "README.md", "" }, { "docs", ".md" } })
     test.assertEquals(guides[1].path, "README.md")
     for index = 2, #guides do
