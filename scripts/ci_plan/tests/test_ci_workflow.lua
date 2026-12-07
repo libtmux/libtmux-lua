@@ -178,6 +178,19 @@ local function without_descriptions(text)
     return table.concat(kept, "\n")
 end
 
+local function permissions_of(block, indent)
+    local section = ("\n" .. block):match(
+        "\n" .. indent .. "permissions:\n(.-)\n" .. indent .. "%S"
+    )
+    local granted = {}
+    if section then
+        for scope, level in ("\n" .. section):gmatch("\n" .. indent .. "  ([%w%-]+): (%S+)") do
+            granted[scope] = level
+        end
+    end
+    return granted
+end
+
 local function problems(ci, publish)
     local found = {}
     local function add(message)
@@ -318,6 +331,23 @@ local function problems(ci, publish)
     end
     if field(release.luarocks or "", "needs") ~= "validate" then
         add("publish: the upload must wait for validate")
+    end
+    local needed = permissions_of(ci, "")
+    for _, job in pairs(jobs) do
+        for scope, level in pairs(permissions_of(job, "    ")) do
+            needed[scope] = level
+        end
+    end
+    local granted = permissions_of(release.validate or "", "    ")
+    local scopes = {}
+    for scope in pairs(needed) do
+        scopes[#scopes + 1] = scope
+    end
+    table.sort(scopes)
+    for _, scope in ipairs(scopes) do
+        if granted[scope] ~= needed[scope] then
+            add(("publish: validate must grant %s: %s for ci.yml"):format(scope, needed[scope]))
+        end
     end
     return found
 end
@@ -931,6 +961,13 @@ local MUTATIONS = {
             return ci, replaced(pub, "    needs: validate\n", "")
         end,
         "the upload must wait",
+    },
+    {
+        "the release drops a permission ci.yml requests",
+        function(ci, pub)
+            return ci, replaced(pub, "      pull-requests: read\n", "")
+        end,
+        "validate must grant pull-requests: read for ci.yml",
     },
     {
         "the matrix Lua archive is no longer cached",
