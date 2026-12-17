@@ -96,8 +96,8 @@ occurred".
 Follow the plain CommonMark, sentence-case heading, 80-column repository
 wrapping, and single-command `$ `-prefixed `console` block rules (`\`
 continuations, explanations in prose outside the fence, no GitHub-only alert
-blocks, and no hard-wrapped issue or pull-request paragraphs) in
-[`libtmux/.github/WRITING.md`][org-writing].
+blocks, and no hard-wrapped release notes, issue, pull-request, or comment
+paragraphs) in [`libtmux/.github/WRITING.md`][org-writing].
 
 In READMEs, `scripts/docs/readme_examples.lua` verifies `console` commands
 naming `examples/` or `rockspecs/` paths, compares `lua examples/api/<name>.lua`
