@@ -128,5 +128,12 @@ the same bullet, and omit invisible refactors and descriptions of effort.
 Release notes explain what an upgrader needs to know and any required action
 without claiming unverified publication, compatibility, or gate results.
 
+A final release entry explains the complete net user-facing delta since the
+previous final release, excluding prereleases (`alpha`, `beta`, `rc`). Fold
+intervening prerelease changes under the final release heading, remove
+superseded prerelease headings, drop prerelease-only churn, and never write a
+promotion stub. See
+[`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md#changelog-and-release-notes).
+
 [adr-0005]: https://github.com/libtmux/central/blob/master/docs/decisions/0005-readme-shape.md
 [org-writing]: https://github.com/libtmux/.github/blob/main/WRITING.md
