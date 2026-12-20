@@ -28,7 +28,7 @@ runs:
           .cache/toolchains/luajit-2.1
           .cache/rocks/luajit*
         key: tool-luajit-${{ runner.os }}-${{ runner.arch }}${{ inputs.luajit-cache-suffix }}-${{ inputs.groups }}-${{ hashFiles('scripts/bootstrap/runtimes.lua', 'scripts/bootstrap/rocks.lua') }}
-    - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       if: inputs.need-mise == 'true' || steps.cache.outputs.cache-hit != 'true'
       with:
         version: 2026.9.9
