@@ -1,7 +1,7 @@
 name: docs-preview-cleanup
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -14,11 +14,16 @@ concurrency:
 
 jobs:
   cleanup:
+    # A fork's pull request never gets a preview, and its run gets no secrets or
+    # OIDC token.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     environment: docs-preview-cleanup
     steps:
-      # A pull_request_target run checks out the base branch, so this runs the
-      # repository's own script, not the closed pull request's.
+      # GitHub does not start this job on pull_request_target. A closed pull
+      # request's run uses that pull request's copy of this workflow and the
+      # script, so the boundary is the cleanup role: it can only list and
+      # delete under en/lua/pr-* and ja/lua/pr-*.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
