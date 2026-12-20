@@ -8,7 +8,7 @@ local unpack = rawget(table, "unpack") or unpack
 local M = {}
 
 M.DEPENDENCIES = {
-    dev = { { "luaunit", "3.5-1" }, { "lunajson", "1.2.3-1" }, { "argparse", "0.7.2-1" } },
+    dev = { { "luaunit", "3.5-1" }, { "lunajson", "1.2.4-1" }, { "argparse", "0.7.2-1" } },
     lint = {
         { "argparse", "0.7.2-1" },
         { "luafilesystem", "1.9.0-1" },
