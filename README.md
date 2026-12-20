@@ -52,7 +52,7 @@ this guide's libtmux installation and LuaRocks path setup with LuaRocks
 configured for the distribution's Lua.
 
 ```console
-$ luarocks --local install luv 1.52.1-0
+$ luarocks --local install luv 1.53.0-1
 ```
 
 Build the checkout's rock and add the local rocks to Lua's search paths.

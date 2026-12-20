@@ -17,7 +17,7 @@ This release line supports tmux 3.3a and newer.
 | --- | --- |
 | PUC Lua | 5.1.5, 5.2.4, 5.3.6, 5.4.9, 5.5.1 |
 | LuaJIT | v2.1 at c6ffc141a8762b41703f9287d63d93622a13dd8f |
-| Standalone adapter | luv 1.52.1-0 built for each runtime ABI |
+| Standalone adapter | luv 1.53.0-1 built for each runtime ABI |
 | Neovim | 0.10.0, 0.12.5 |
 | tmux | 3.3a, 3.4, 3.5, 3.5a, 3.6, 3.6a, 3.6b, 3.7, 3.7a, 3.7b, 3.7c, 3.7d, 3.8, next-3.9 |
 | Platforms | Ubuntu 24.04 x86_64 in CI; WSL2 checked locally |
@@ -156,6 +156,6 @@ commands. A run covers only the revision it tested.
 
 Sources: [Lua's version history](https://www.lua.org/versions.html),
 [LuaJIT's release policy](https://luajit.org/status.html), the
-[luv release](https://github.com/luvit/luv/releases/tag/1.52.1-0),
+[luv release](https://github.com/luvit/luv/releases/tag/1.53.0-1),
 [Neovim's Lua contract](https://neovim.io/doc/user/lua/#lua-compat) and
 [tmux releases](https://github.com/tmux/tmux/releases).

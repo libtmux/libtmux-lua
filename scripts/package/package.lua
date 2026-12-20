@@ -16,7 +16,7 @@ local uv = require("support.uv")
 local M = {}
 
 local ROOT = repo.root
-M.DEPENDENCIES = { luv = "1.52.1-0" }
+M.DEPENDENCIES = { luv = "1.53.0-1" }
 -- Where the changelog lands inside its installed rock: LuaRocks copies the core's root CHANGES.md
 -- into doc/.
 M.INSTALLED_CHANGELOGS = { libtmux = "doc/CHANGES.md" }

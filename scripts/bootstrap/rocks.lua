@@ -14,7 +14,7 @@ M.DEPENDENCIES = {
         { "luafilesystem", "1.9.0-1" },
         { "luacheck", "1.2.0-1" },
     },
-    live = { { "luv", "1.52.1-0" } },
+    live = { { "luv", "1.53.0-1" } },
 }
 
 --- The luarocks command line for one interpreter's tree.

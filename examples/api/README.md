@@ -10,7 +10,7 @@ CMake on Linux. From the repository root, install the library and its
 standalone runtime dependency into a local tree:
 
 ```console
-$ luarocks --tree ./rocks install luv 1.52.1-0 && \
+$ luarocks --tree ./rocks install luv 1.53.0-1 && \
   luarocks --tree ./rocks make rockspecs/libtmux-scm-1.rockspec && \
   eval "$(luarocks --tree ./rocks path)"
 ```
