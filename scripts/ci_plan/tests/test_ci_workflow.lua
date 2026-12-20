@@ -636,6 +636,17 @@ function M.test_publish_and_the_preview_cleanup_run_one_command_per_step()
     end
 end
 
+function M.test_the_preview_cleanup_runs_when_a_same_repository_pull_request_closes()
+    local cleanup = files.read(repo.root .. "/.github/workflows/docs-preview-cleanup.yml")
+    test.assertStrContains(cleanup, "\non:\n  pull_request:\n    types: [closed]\n\npermissions:")
+    local job = split_jobs(cleanup).cleanup
+    test.assertEquals(
+        field(job, "if"),
+        "github.event.pull_request.head.repo.full_name == github.repository"
+    )
+    test.assertEquals(field(job, "environment"), "docs-preview-cleanup")
+end
+
 function M.test_a_run_block_counts_a_continued_line_as_one_command()
     local block = "      - name: one\n        run: |\n          a \\\n            --b\n"
     test.assertEquals(command_problems(block, "x"), {})

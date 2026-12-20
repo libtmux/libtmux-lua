@@ -4,6 +4,10 @@ Notable changes to `libtmux`.
 
 ## Unreleased
 
+- CI: run the docs preview cleanup when a same-repository pull request closes,
+  on `pull_request`, so the closed pull request's preview is deleted. GitHub
+  does not start the job on `pull_request_target`.
+
 ## 0.2.0alpha2-1
 
 - CI: grant pull-requests: read when Publish calls ci.yml so tag pushes and release validation dispatches start cleanly.
