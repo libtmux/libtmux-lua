@@ -243,7 +243,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: libtmux/docs
-          ref: 73f3e5c0da8d5de839f9e0be1a61a643d409e1ff
+          ref: 950361e9f3b33e56b2d4e884baa48fff6b56d8cc
           path: docs
           persist-credentials: false
 
@@ -347,7 +347,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@73f3e5c0da8d5de839f9e0be1a61a643d409e1ff
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@950361e9f3b33e56b2d4e884baa48fff6b56d8cc
     with:
       path-prefix: lua/${{ matrix.version }}
       artifact: docs-lua-${{ matrix.version }}
