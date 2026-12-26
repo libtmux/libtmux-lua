@@ -151,7 +151,7 @@ jobs:
             .cache/rocks
             ~/.local/share/mise/installs/stylua
             ~/.local/share/mise/installs/actionlint
-          key: cell-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-stylua2.4.0-actionlint1.7.12-${{ hashFiles('scripts/bootstrap/*.lua', 'data/ci-matrix.json', '.tool-versions') }}
+          key: cell-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-stylua2.7.0-actionlint1.7.12-${{ hashFiles('scripts/bootstrap/*.lua', 'data/ci-matrix.json', '.tool-versions') }}
       - uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         if: steps.deps-cache.outputs.cache-hit != 'true'
         with:
@@ -222,10 +222,10 @@ jobs:
         if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
-        run: mise install stylua@2.4.0
+        run: mise install stylua@2.7.0
       - name: Put stylua on the path
         if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
-        run: mise where stylua@2.4.0 >> "$GITHUB_PATH"
+        run: mise where stylua@2.7.0 >> "$GITHUB_PATH"
       - name: Install actionlint for the outer gate
         if: (matrix.gate == 'outer' && matrix.name != 'Outer floor') || matrix.gate == 'docs-static'
         env:

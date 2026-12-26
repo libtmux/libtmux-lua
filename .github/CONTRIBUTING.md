@@ -27,7 +27,7 @@ $ mise exec -- lua -v
 The repository's scripts are Lua. They run on LuaJIT, which the bootstrap builds
 from a pinned revision, with `luv` for processes; the pinned development Lua
 runs only the bootstrap that builds it. LuaRocks 3.13.0, a C compiler, make,
-CMake, git, curl, tar, StyLua 2.4.0 and actionlint 1.7.12 are build
+CMake, git, curl, tar, StyLua 2.7.0 and actionlint 1.7.12 are build
 prerequisites. Bootstrap runs outside all test loops and may use the network.
 
 Build the tool LuaJIT, the Lua 5.4.9 lint-tool interpreter and the floor
