@@ -2,7 +2,7 @@
 local M = {}
 
 --- Where the Lua previews live under the bucket, one directory per pull request.
-M.PREFIX = "en/lua/pr-"
+M.PREFIX = "pr-lua-"
 
 ---@param message string
 local function refuse(message)

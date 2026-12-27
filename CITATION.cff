@@ -6,6 +6,6 @@ authors:
   orcid: "https://orcid.org/0000-0002-2568-415X"
 title: "libtmux-lua"
 type: software
-url: "https://libtmux.org/en/lua/"
+url: "https://libtmux.org/lua/"
 repository-code: "https://github.com/libtmux/libtmux-lua"
 license: MIT

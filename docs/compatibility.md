@@ -47,7 +47,7 @@ The minimum is tmux 3.3a, compared as a whole release: 3.3 is below it.
   releases refuses versions it does not list, such as 3.9 or a candidate of it.
 - Release candidates are not supported. A feature can require one only until
   its release ships. See
-  [Release candidates](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates).
+  [Release candidates](https://libtmux.org/tmux/guides/tmux-support/#release-candidates).
 
 How the check works:
 

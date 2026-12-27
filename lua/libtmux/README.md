@@ -14,7 +14,7 @@
 The `libtmux` rock holds the Lua API for tmux
 [sessions, windows and panes][ref-concepts].
 
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/lua/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/lua/)
 [![libtmux](https://img.shields.io/luarocks/v/tony/libtmux?label=libtmux)](https://luarocks.org/modules/tony/libtmux)
 
 </div>
@@ -236,24 +236,24 @@ of a table. The [query guide][guide-query] lists the criteria both accept.
 [guide-query]: https://github.com/libtmux/libtmux-lua/blob/master/docs/query.md
 [guide-start-server]: https://github.com/libtmux/libtmux-lua/blob/master/docs/runtime.md#start-a-private-server
 [mcp-clients]: https://libtmux-mcp.git-pull.com/clients/
-[ref-concepts]: https://libtmux.org/en/lua/latest/concepts/server-session-window-pane/
-[ref-index]: https://libtmux.org/en/lua/latest/reference/
-[ref-luv-run]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-luv-run/
-[ref-nvim-start]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-nvim-start/
-[ref-query]: https://libtmux.org/en/lua/latest/reference/libtmux-query/
-[ref-query-select]: https://libtmux.org/en/lua/latest/reference/libtmux-query-select/
-[ref-runtime-connect]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-connect/
-[ref-runtime-luv]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-luv/
-[ref-runtime-nvim]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-nvim/
-[ref-selection]: https://libtmux.org/en/lua/latest/reference/libtmux-selection/
-[ref-selection-filter]: https://libtmux.org/en/lua/latest/reference/libtmux-selection-filter/
-[ref-selection-where]: https://libtmux.org/en/lua/latest/reference/libtmux-selection-where/
-[ref-server]: https://libtmux.org/en/lua/latest/reference/libtmux-server/
-[ref-server-new-session]: https://libtmux.org/en/lua/latest/reference/libtmux-server-new_session/
-[ref-server-query]: https://libtmux.org/en/lua/latest/reference/libtmux-server-query/
-[ref-session-attach]: https://libtmux.org/en/lua/latest/reference/libtmux-session-attach/
-[ref-session-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-session-snapshot/
-[ref-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-snapshot/
+[ref-concepts]: https://libtmux.org/lua/concepts/server-session-window-pane/
+[ref-index]: https://libtmux.org/lua/reference/
+[ref-luv-run]: https://libtmux.org/lua/reference/libtmux-runtime-luv-run/
+[ref-nvim-start]: https://libtmux.org/lua/reference/libtmux-runtime-nvim-start/
+[ref-query]: https://libtmux.org/lua/reference/libtmux-query/
+[ref-query-select]: https://libtmux.org/lua/reference/libtmux-query-select/
+[ref-runtime-connect]: https://libtmux.org/lua/reference/libtmux-runtime-connect/
+[ref-runtime-luv]: https://libtmux.org/lua/reference/libtmux-runtime-luv/
+[ref-runtime-nvim]: https://libtmux.org/lua/reference/libtmux-runtime-nvim/
+[ref-selection]: https://libtmux.org/lua/reference/libtmux-selection/
+[ref-selection-filter]: https://libtmux.org/lua/reference/libtmux-selection-filter/
+[ref-selection-where]: https://libtmux.org/lua/reference/libtmux-selection-where/
+[ref-server]: https://libtmux.org/lua/reference/libtmux-server/
+[ref-server-new-session]: https://libtmux.org/lua/reference/libtmux-server-new_session/
+[ref-server-query]: https://libtmux.org/lua/reference/libtmux-server-query/
+[ref-session-attach]: https://libtmux.org/lua/reference/libtmux-session-attach/
+[ref-session-snapshot]: https://libtmux.org/lua/reference/libtmux-session-snapshot/
+[ref-snapshot]: https://libtmux.org/lua/reference/libtmux-snapshot/
 [root-readme]: https://github.com/libtmux/libtmux-lua/blob/master/README.md#quick-start
 [src-luv]: https://github.com/libtmux/libtmux-lua/blob/master/lua/libtmux/runtime/luv.lua
 [src-nvim]: https://github.com/libtmux/libtmux-lua/blob/master/lua/libtmux/runtime/nvim.lua

@@ -23,7 +23,7 @@ jobs:
       # GitHub does not start this job on pull_request_target. A closed pull
       # request's run uses that pull request's copy of this workflow and the
       # script, so the boundary is the cleanup role: it can only list and
-      # delete under en/lua/pr-* and ja/lua/pr-*.
+      # delete under pr-lua-*.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
