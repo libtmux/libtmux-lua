@@ -17,7 +17,7 @@ Script tmux from Lua on luv or Neovim:
 
 [![CI](https://github.com/libtmux/libtmux-lua/actions/workflows/ci.yml/badge.svg)](https://github.com/libtmux/libtmux-lua/actions/workflows/ci.yml)
 [![libtmux](https://img.shields.io/luarocks/v/tony/libtmux?label=libtmux)](https://luarocks.org/modules/tony/libtmux)
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/lua/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/lua/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/libtmux/libtmux-lua/blob/master/LICENSE)
 
 </div>
@@ -827,7 +827,7 @@ To install the checkout as a rock, follow the [shell quick start](#quick-start).
 - **Nested commands are not checked.** `if-shell -F 1 'break-pane -d'` reaches
   tmux unchecked and can stop a 3.7 server. [Details](docs/commands.md).
 - **No release candidates.** An `X.Y-rcN` build ranks below `X.Y`.
-  [Policy](https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates).
+  [Policy](https://libtmux.org/tmux/guides/tmux-support/#release-candidates).
 - **Neovim.** 0.10 or newer.
 - **Linux, WSL included.** macOS is not tested.
 - **Changelog.** [`CHANGES.md`](CHANGES.md) records each release;
@@ -841,65 +841,65 @@ Part of the [libtmux.org](https://libtmux.org/) family alongside Python
 [`libtmux`][python-libtmux], sibling [language ports][libtmux-gh], and
 [tmux][tmux].
 
-[ai-policy]: https://libtmux.org/en/meta/ai-policy/
-[docs-home]: https://libtmux.org/en/lua/
+[ai-policy]: https://libtmux.org/meta/ai-policy/
+[docs-home]: https://libtmux.org/lua/
 [guide-start-server]: docs/runtime.md#start-a-private-server
 [libtmux-gh]: https://github.com/libtmux
 [luarocks-libtmux]: https://luarocks.org/modules/tony/libtmux
 [mcp-clients]: https://libtmux-mcp.git-pull.com/clients/
 [pkg-libtmux]: https://github.com/libtmux/libtmux-lua/tree/master/lua/libtmux
 [python-libtmux]: https://github.com/tmux-python/libtmux
-[ref-capture-text]: https://libtmux.org/en/lua/latest/reference/libtmux-capture-text/
-[ref-creation]: https://libtmux.org/en/lua/latest/reference/libtmux-creation/
-[ref-index]: https://libtmux.org/en/lua/latest/reference/
-[ref-nvim-start]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-nvim-start/
-[ref-observation-watch-notifications]: https://libtmux.org/en/lua/latest/reference/libtmux-observation-watch_notifications/
-[ref-observation-watch-pane]: https://libtmux.org/en/lua/latest/reference/libtmux-observation-watch_pane/
-[ref-pane]: https://libtmux.org/en/lua/latest/reference/libtmux-pane/
-[ref-pane-capture]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-capture/
-[ref-pane-kill]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-kill/
-[ref-pane-resize]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-resize/
-[ref-pane-send-keys]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-send_keys/
-[ref-pane-send-text]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-send_text/
-[ref-pane-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-snapshot/
-[ref-pane-split]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-split/
-[ref-pane-wait-for-text]: https://libtmux.org/en/lua/latest/reference/libtmux-pane-wait_for_text/
-[ref-query]: https://libtmux.org/en/lua/latest/reference/libtmux-query/
-[ref-query-select]: https://libtmux.org/en/lua/latest/reference/libtmux-query-select/
+[ref-capture-text]: https://libtmux.org/lua/reference/libtmux-capture-text/
+[ref-creation]: https://libtmux.org/lua/reference/libtmux-creation/
+[ref-index]: https://libtmux.org/lua/reference/
+[ref-nvim-start]: https://libtmux.org/lua/reference/libtmux-runtime-nvim-start/
+[ref-observation-watch-notifications]: https://libtmux.org/lua/reference/libtmux-observation-watch_notifications/
+[ref-observation-watch-pane]: https://libtmux.org/lua/reference/libtmux-observation-watch_pane/
+[ref-pane]: https://libtmux.org/lua/reference/libtmux-pane/
+[ref-pane-capture]: https://libtmux.org/lua/reference/libtmux-pane-capture/
+[ref-pane-kill]: https://libtmux.org/lua/reference/libtmux-pane-kill/
+[ref-pane-resize]: https://libtmux.org/lua/reference/libtmux-pane-resize/
+[ref-pane-send-keys]: https://libtmux.org/lua/reference/libtmux-pane-send_keys/
+[ref-pane-send-text]: https://libtmux.org/lua/reference/libtmux-pane-send_text/
+[ref-pane-snapshot]: https://libtmux.org/lua/reference/libtmux-pane-snapshot/
+[ref-pane-split]: https://libtmux.org/lua/reference/libtmux-pane-split/
+[ref-pane-wait-for-text]: https://libtmux.org/lua/reference/libtmux-pane-wait_for_text/
+[ref-query]: https://libtmux.org/lua/reference/libtmux-query/
+[ref-query-select]: https://libtmux.org/lua/reference/libtmux-query-select/
 [read-screen]: #type-into-a-pane-and-read-the-answer
-[ref-request]: https://libtmux.org/en/lua/latest/reference/libtmux-request/
-[ref-request-await]: https://libtmux.org/en/lua/latest/reference/libtmux-request-await/
-[ref-runtime]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime/
-[ref-runtime-connect]: https://libtmux.org/en/lua/latest/reference/libtmux-runtime-connect/
-[ref-selection]: https://libtmux.org/en/lua/latest/reference/libtmux-selection/
-[ref-selection-filter]: https://libtmux.org/en/lua/latest/reference/libtmux-selection-filter/
-[ref-selection-where]: https://libtmux.org/en/lua/latest/reference/libtmux-selection-where/
-[ref-server-batch]: https://libtmux.org/en/lua/latest/reference/libtmux-server-batch/
-[ref-server-command]: https://libtmux.org/en/lua/latest/reference/libtmux-server-command/
-[ref-server-explain]: https://libtmux.org/en/lua/latest/reference/libtmux-server-explain/
-[ref-server-explain-panes]: https://libtmux.org/en/lua/latest/reference/libtmux-server-explain_panes/
-[ref-server-group]: https://libtmux.org/en/lua/latest/reference/libtmux-server-group/
-[ref-server-new-session]: https://libtmux.org/en/lua/latest/reference/libtmux-server-new_session/
-[ref-server-observe]: https://libtmux.org/en/lua/latest/reference/libtmux-server-observe/
-[ref-server-query]: https://libtmux.org/en/lua/latest/reference/libtmux-server-query/
-[ref-server-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-server-snapshot/
-[ref-session]: https://libtmux.org/en/lua/latest/reference/libtmux-session/
-[ref-session-attach]: https://libtmux.org/en/lua/latest/reference/libtmux-session-attach/
-[ref-session-kill]: https://libtmux.org/en/lua/latest/reference/libtmux-session-kill/
-[ref-session-new-window]: https://libtmux.org/en/lua/latest/reference/libtmux-session-new_window/
-[ref-session-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-session-snapshot/
-[ref-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-snapshot/
-[ref-snapshot-panes]: https://libtmux.org/en/lua/latest/reference/libtmux-snapshot-panes/
-[ref-snapshot-sessions]: https://libtmux.org/en/lua/latest/reference/libtmux-snapshot-sessions/
-[ref-snapshot-windows]: https://libtmux.org/en/lua/latest/reference/libtmux-snapshot-windows/
-[ref-watch-next]: https://libtmux.org/en/lua/latest/reference/libtmux-watch-next/
-[ref-window]: https://libtmux.org/en/lua/latest/reference/libtmux-window/
-[ref-window-get-option]: https://libtmux.org/en/lua/latest/reference/libtmux-window-get_option/
-[ref-window-kill]: https://libtmux.org/en/lua/latest/reference/libtmux-window-kill/
-[ref-window-rename]: https://libtmux.org/en/lua/latest/reference/libtmux-window-rename/
-[ref-window-resize]: https://libtmux.org/en/lua/latest/reference/libtmux-window-resize/
-[ref-window-set-hook]: https://libtmux.org/en/lua/latest/reference/libtmux-window-set_hook/
-[ref-window-set-option]: https://libtmux.org/en/lua/latest/reference/libtmux-window-set_option/
-[ref-window-snapshot]: https://libtmux.org/en/lua/latest/reference/libtmux-window-snapshot/
-[ref-windowlink]: https://libtmux.org/en/lua/latest/reference/libtmux-windowlink/
+[ref-request]: https://libtmux.org/lua/reference/libtmux-request/
+[ref-request-await]: https://libtmux.org/lua/reference/libtmux-request-await/
+[ref-runtime]: https://libtmux.org/lua/reference/libtmux-runtime/
+[ref-runtime-connect]: https://libtmux.org/lua/reference/libtmux-runtime-connect/
+[ref-selection]: https://libtmux.org/lua/reference/libtmux-selection/
+[ref-selection-filter]: https://libtmux.org/lua/reference/libtmux-selection-filter/
+[ref-selection-where]: https://libtmux.org/lua/reference/libtmux-selection-where/
+[ref-server-batch]: https://libtmux.org/lua/reference/libtmux-server-batch/
+[ref-server-command]: https://libtmux.org/lua/reference/libtmux-server-command/
+[ref-server-explain]: https://libtmux.org/lua/reference/libtmux-server-explain/
+[ref-server-explain-panes]: https://libtmux.org/lua/reference/libtmux-server-explain_panes/
+[ref-server-group]: https://libtmux.org/lua/reference/libtmux-server-group/
+[ref-server-new-session]: https://libtmux.org/lua/reference/libtmux-server-new_session/
+[ref-server-observe]: https://libtmux.org/lua/reference/libtmux-server-observe/
+[ref-server-query]: https://libtmux.org/lua/reference/libtmux-server-query/
+[ref-server-snapshot]: https://libtmux.org/lua/reference/libtmux-server-snapshot/
+[ref-session]: https://libtmux.org/lua/reference/libtmux-session/
+[ref-session-attach]: https://libtmux.org/lua/reference/libtmux-session-attach/
+[ref-session-kill]: https://libtmux.org/lua/reference/libtmux-session-kill/
+[ref-session-new-window]: https://libtmux.org/lua/reference/libtmux-session-new_window/
+[ref-session-snapshot]: https://libtmux.org/lua/reference/libtmux-session-snapshot/
+[ref-snapshot]: https://libtmux.org/lua/reference/libtmux-snapshot/
+[ref-snapshot-panes]: https://libtmux.org/lua/reference/libtmux-snapshot-panes/
+[ref-snapshot-sessions]: https://libtmux.org/lua/reference/libtmux-snapshot-sessions/
+[ref-snapshot-windows]: https://libtmux.org/lua/reference/libtmux-snapshot-windows/
+[ref-watch-next]: https://libtmux.org/lua/reference/libtmux-watch-next/
+[ref-window]: https://libtmux.org/lua/reference/libtmux-window/
+[ref-window-get-option]: https://libtmux.org/lua/reference/libtmux-window-get_option/
+[ref-window-kill]: https://libtmux.org/lua/reference/libtmux-window-kill/
+[ref-window-rename]: https://libtmux.org/lua/reference/libtmux-window-rename/
+[ref-window-resize]: https://libtmux.org/lua/reference/libtmux-window-resize/
+[ref-window-set-hook]: https://libtmux.org/lua/reference/libtmux-window-set_hook/
+[ref-window-set-option]: https://libtmux.org/lua/reference/libtmux-window-set_option/
+[ref-window-snapshot]: https://libtmux.org/lua/reference/libtmux-window-snapshot/
+[ref-windowlink]: https://libtmux.org/lua/reference/libtmux-windowlink/
 [tmux]: https://github.com/tmux/tmux
