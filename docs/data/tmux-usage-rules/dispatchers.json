@@ -1,0 +1,270 @@
+[
+  {
+    "port": "lua",
+    "name": "run",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/buffer.lua",
+        "has": [
+          "run(state,"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/buffer.lua",
+            "has": [
+              "execute"
+            ],
+            "calls": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "execute(assert(bindings[self]"
+            ],
+            "calls": "execute",
+            "within": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "process.execute("
+            ],
+            "calls": "execute",
+            "on": "M"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/client.lua",
+        "has": [
+          "run(state,"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/client.lua",
+            "has": [
+              "execute(plan.commands[1],"
+            ],
+            "calls": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "execute(assert(bindings[self]"
+            ],
+            "calls": "execute",
+            "within": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "process.execute("
+            ],
+            "calls": "execute",
+            "on": "M"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/environment.lua",
+        "has": [
+          "run(state,"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/environment.lua",
+            "has": [
+              "perform"
+            ],
+            "calls": "perform",
+            "within": "run"
+          },
+          {
+            "at": "lua/libtmux/_internal/environment.lua",
+            "has": [
+              "invoke(plan.argv)"
+            ],
+            "calls": "invoke"
+          },
+          {
+            "at": "lua/libtmux/_internal/environment.lua",
+            "has": [
+              "execute"
+            ],
+            "calls": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "execute(assert(bindings[self]"
+            ],
+            "calls": "execute",
+            "within": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "process.execute("
+            ],
+            "calls": "execute",
+            "on": "M"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "name": "execute",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/command.lua",
+        "has": [
+          "execute"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/command.lua",
+            "has": [
+              "group"
+            ],
+            "calls": "group",
+            "within": "execute"
+          },
+          {
+            "at": "lua/libtmux/_internal/command.lua",
+            "has": [
+              "execute"
+            ],
+            "calls": "execute",
+            "on": "M",
+            "within": "group"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ],
+        "within": "execute"
+      },
+      {
+        "at": "lua/libtmux/_internal/endpoint.lua",
+        "has": [
+          "local function execute(state,"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "execute(rt,"
+            ],
+            "calls": "execute",
+            "on": "M"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/process.lua",
+        "has": [
+          "execute"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "name": "program",
+    "why": "Sends the argument list it is given to the server.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/topology.lua",
+        "has": [
+          "function program(argv)"
+        ]
+      }
+    ],
+    "kind": "builder"
+  },
+  {
+    "port": "lua",
+    "name": "group",
+    "why": "Sends the command group it is given to the server in one tmux invocation.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/execution.lua",
+        "has": [
+          "function M.group(runtime, bound, commands, options)"
+        ],
+        "reaches": [
+          {
+            "at": "lua/libtmux/_internal/execution.lua",
+            "has": [
+              "return bound:group(copied, opts)"
+            ],
+            "calls": "group",
+            "on": "Bound",
+            "within": "group"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "return execute(assert(bindings[self], \"invalid endpoint\"), commands, options, \"group\")"
+            ],
+            "calls": "execute",
+            "within": "group"
+          },
+          {
+            "at": "lua/libtmux/_internal/endpoint.lua",
+            "has": [
+              "process.execute("
+            ],
+            "calls": "execute",
+            "on": "M"
+          },
+          {
+            "at": "lua/libtmux/_internal/process.lua",
+            "has": [
+              "pcall(uv.spawn"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

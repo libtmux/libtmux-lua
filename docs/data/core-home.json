@@ -1,0 +1,19 @@
+{
+  "objects": {
+    "server": "libtmux.Server",
+    "session": "libtmux.Session",
+    "window": "libtmux.Window",
+    "pane": "libtmux.Pane"
+  },
+  "capabilities": {
+    "objects": "libtmux.SnapshotPane",
+    "queries": "libtmux.Selection",
+    "errors": "libtmux.Error",
+    "traversal": "libtmux.Server:snapshot",
+    "argv": "libtmux.Server:command",
+    "servers": "libtmux.Runtime:connect",
+    "send-keys": "libtmux.Pane:send_keys",
+    "control-mode": "libtmux.Observation:watch_notifications",
+    "capture": "libtmux.Pane:capture"
+  }
+}
