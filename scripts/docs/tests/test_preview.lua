@@ -7,7 +7,7 @@ local M = {}
 function M.test_the_command_removes_one_pull_requests_preview()
     test.assertEquals(
         preview.delete_command("site-bucket", "42"),
-        { "aws", "s3", "rm", "s3://site-bucket/en/lua/pr-42/", "--recursive" }
+        { "aws", "s3", "rm", "s3://site-bucket/pr-lua-42/", "--recursive" }
     )
 end
 
@@ -49,7 +49,7 @@ function M.test_delete_runs_the_command_and_reports_a_failure()
         ran = argv
         return { code = 0 }
     end)
-    test.assertEquals(ran[4], "s3://site-bucket/en/lua/pr-7/")
+    test.assertEquals(ran[4], "s3://site-bucket/pr-lua-7/")
     test.assertErrorMsgContains("status 3", preview.delete, "site-bucket", "7", function()
         return { code = 3 }
     end)
