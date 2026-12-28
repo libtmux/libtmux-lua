@@ -34,4 +34,11 @@ function M.test_a_publication_and_a_pull_request_never_cancel_each_other()
     has("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n")
 end
 
+function M.test_the_build_can_run_the_plan_that_proves_the_core_examples()
+    has('echo "$PWD/.cache/toolchains/luajit-2.1/bin" >> "$GITHUB_PATH"\n')
+    for _, path in ipairs({ "scripts/ci_plan/**", "scripts/package/**", ".github/workflows/ci.yml" }) do
+        has(path)
+    end
+end
+
 return M

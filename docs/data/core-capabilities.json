@@ -2,27 +2,32 @@
   "watch": {
     "file": "examples/api/watch_pane.lua",
     "lang": "lua",
-    "revision": "d8266f22bb7ddace64b597fc35899ab72c71cf9f",
     "setup": "examples/api/README.md",
     "tmux": "3.7+",
     "ci": {
       "workflow": ".github/workflows/ci.yml",
       "job": "validate",
       "step": "Run the ${{ matrix.gate }} gate",
-      "command": "luajit scripts/check/check.lua \"$CI_GATE\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\" 2>&1 | tee .cache/ci/check.log",
+      "command": "luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua \"${{ matrix.name == 'Outer floor' && 'floor' || matrix.gate }}\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\"",
       "matrix": {
         "output": "matrix",
         "cell": {
           "name": "Outer current",
-          "gate": "outer",
-          "tmux": "3.8"
+          "gate": "outer"
         }
-      }
+      },
+      "events": [
+        "push"
+      ]
     },
     "checkedBy": [
       {
         "file": "examples/api/manifest.json",
-        "contains": "\"file\": \"examples/api/watch_pane.lua\",\n      \"description\": \"Stream a pane's output from a control-mode observation and wait for typed text to arrive.\",\n      \"min_tmux\": \"3.7\",\n      \"stdout\": \"output: watched\\n\"\n    }"
+        "contains": "\"file\": \"examples/api/watch_pane.lua\",\n      \"description\": \"Send an addition expression to a calculator pane and read its reply over control mode.\",\n      \"min_tmux\": \"3.7\",\n      \"stdout\": \"19 + 23 = 42\\n\"\n    }"
+      },
+      {
+        "file": "scripts/ci_plan/log.lua",
+        "contains": "return result.signal == 0 and result.code or 128 + result.signal"
       },
       {
         "file": "scripts/check/gates.lua",
@@ -34,11 +39,15 @@
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)"
+        "contains": "check_installed_examples(work, prefix, rocks, rt, cache, opts)"
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "M.complete_api_examples(prefix, rt.version, lua, work, opts)"
+        "contains": "M.complete_api_examples(prefix, rt.version, rt.executable, work, opts)"
+      },
+      {
+        "file": "scripts/package/package.lua",
+        "contains": "local output = run({ lua, program }, example_env)"
       },
       {
         "file": "scripts/package/package.lua",
@@ -47,35 +56,28 @@
       {
         "file": "scripts/package/package.lua",
         "contains": "if output ~= example.stdout then"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "defaults:\n      run:\n        shell: bash"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "CI_GATE: ${{ matrix.gate }}"
       }
     ]
   },
   "send-keys": {
     "file": "examples/api/send_keys.lua",
     "lang": "lua",
-    "revision": "d8266f22bb7ddace64b597fc35899ab72c71cf9f",
     "setup": "examples/api/README.md",
     "ci": {
       "workflow": ".github/workflows/ci.yml",
       "job": "validate",
       "step": "Run the ${{ matrix.gate }} gate",
-      "command": "luajit scripts/check/check.lua \"$CI_GATE\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\" 2>&1 | tee .cache/ci/check.log",
+      "command": "luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua \"${{ matrix.name == 'Outer floor' && 'floor' || matrix.gate }}\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\"",
       "matrix": {
         "output": "matrix",
         "cell": {
           "name": "Outer current",
-          "gate": "outer",
-          "tmux": "3.8"
+          "gate": "outer"
         }
-      }
+      },
+      "events": [
+        "push"
+      ]
     },
     "checkedBy": [
       {
@@ -83,6 +85,10 @@
         "contains": "\"file\": \"examples/api/send_keys.lua\",\n      \"description\": \"Send literal text and press Enter in a pane.\",\n      \"stdout\": \"lua input ready\\n\"\n    }"
       },
       {
+        "file": "scripts/ci_plan/log.lua",
+        "contains": "return result.signal == 0 and result.code or 128 + result.signal"
+      },
+      {
         "file": "scripts/check/gates.lua",
         "contains": "{ \"mid\", \"integration\", \"package\", \"types\" }"
       },
@@ -92,11 +98,15 @@
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)"
+        "contains": "check_installed_examples(work, prefix, rocks, rt, cache, opts)"
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "M.complete_api_examples(prefix, rt.version, lua, work, opts)"
+        "contains": "M.complete_api_examples(prefix, rt.version, rt.executable, work, opts)"
+      },
+      {
+        "file": "scripts/package/package.lua",
+        "contains": "local output = run({ lua, program }, example_env)"
       },
       {
         "file": "scripts/package/package.lua",
@@ -105,35 +115,28 @@
       {
         "file": "scripts/package/package.lua",
         "contains": "if output ~= example.stdout then"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "defaults:\n      run:\n        shell: bash"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "CI_GATE: ${{ matrix.gate }}"
       }
     ]
   },
   "rename-windows": {
     "file": "examples/api/refresh.lua",
     "lang": "lua",
-    "revision": "d8266f22bb7ddace64b597fc35899ab72c71cf9f",
     "setup": "examples/api/README.md",
     "ci": {
       "workflow": ".github/workflows/ci.yml",
       "job": "validate",
       "step": "Run the ${{ matrix.gate }} gate",
-      "command": "luajit scripts/check/check.lua \"$CI_GATE\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\" 2>&1 | tee .cache/ci/check.log",
+      "command": "luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua \"${{ matrix.name == 'Outer floor' && 'floor' || matrix.gate }}\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\"",
       "matrix": {
         "output": "matrix",
         "cell": {
           "name": "Outer current",
-          "gate": "outer",
-          "tmux": "3.8"
+          "gate": "outer"
         }
-      }
+      },
+      "events": [
+        "push"
+      ]
     },
     "checkedBy": [
       {
@@ -141,6 +144,10 @@
         "contains": "\"file\": \"examples/api/refresh.lua\",\n      \"description\": \"Read a window again after tmux renamed it, keeping the record read before.\",\n      \"stdout\": \"editor build\\n\"\n    }"
       },
       {
+        "file": "scripts/ci_plan/log.lua",
+        "contains": "return result.signal == 0 and result.code or 128 + result.signal"
+      },
+      {
         "file": "scripts/check/gates.lua",
         "contains": "{ \"mid\", \"integration\", \"package\", \"types\" }"
       },
@@ -150,11 +157,15 @@
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)"
+        "contains": "check_installed_examples(work, prefix, rocks, rt, cache, opts)"
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "M.complete_api_examples(prefix, rt.version, lua, work, opts)"
+        "contains": "M.complete_api_examples(prefix, rt.version, rt.executable, work, opts)"
+      },
+      {
+        "file": "scripts/package/package.lua",
+        "contains": "local output = run({ lua, program }, example_env)"
       },
       {
         "file": "scripts/package/package.lua",
@@ -163,35 +174,28 @@
       {
         "file": "scripts/package/package.lua",
         "contains": "if output ~= example.stdout then"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "defaults:\n      run:\n        shell: bash"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "CI_GATE: ${{ matrix.gate }}"
       }
     ]
   },
   "create-windows": {
     "file": "examples/api/new_window.lua",
     "lang": "lua",
-    "revision": "d8266f22bb7ddace64b597fc35899ab72c71cf9f",
     "setup": "examples/api/README.md",
     "ci": {
       "workflow": ".github/workflows/ci.yml",
       "job": "validate",
       "step": "Run the ${{ matrix.gate }} gate",
-      "command": "luajit scripts/check/check.lua \"$CI_GATE\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\" 2>&1 | tee .cache/ci/check.log",
+      "command": "luajit scripts/ci_plan/ci_plan.lua log .cache/ci/check.log -- luajit scripts/check/check.lua \"${{ matrix.name == 'Outer floor' && 'floor' || matrix.gate }}\" --lua \"$TEST_LUA\" --nvim \".cache/toolchains/nvim-$CI_NVIM/bin/nvim\"",
       "matrix": {
         "output": "matrix",
         "cell": {
           "name": "Outer current",
-          "gate": "outer",
-          "tmux": "3.8"
+          "gate": "outer"
         }
-      }
+      },
+      "events": [
+        "push"
+      ]
     },
     "checkedBy": [
       {
@@ -199,6 +203,10 @@
         "contains": "\"file\": \"examples/api/new_window.lua\",\n      \"description\": \"Create a named window in a particular session.\",\n      \"stdout\": \"window: logs\\n\"\n    }"
       },
       {
+        "file": "scripts/ci_plan/log.lua",
+        "contains": "return result.signal == 0 and result.code or 128 + result.signal"
+      },
+      {
         "file": "scripts/check/gates.lua",
         "contains": "{ \"mid\", \"integration\", \"package\", \"types\" }"
       },
@@ -208,11 +216,15 @@
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "check_release(work, rocks, lua, rt, cache, options.output, options.public_tag, opts)"
+        "contains": "check_installed_examples(work, prefix, rocks, rt, cache, opts)"
       },
       {
         "file": "scripts/package/package.lua",
-        "contains": "M.complete_api_examples(prefix, rt.version, lua, work, opts)"
+        "contains": "M.complete_api_examples(prefix, rt.version, rt.executable, work, opts)"
+      },
+      {
+        "file": "scripts/package/package.lua",
+        "contains": "local output = run({ lua, program }, example_env)"
       },
       {
         "file": "scripts/package/package.lua",
@@ -221,14 +233,6 @@
       {
         "file": "scripts/package/package.lua",
         "contains": "if output ~= example.stdout then"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "defaults:\n      run:\n        shell: bash"
-      },
-      {
-        "file": ".github/workflows/ci.yml",
-        "contains": "CI_GATE: ${{ matrix.gate }}"
       }
     ]
   }
