@@ -617,7 +617,7 @@ end
 
 function M.test_every_workflow_and_action_in_the_repository_is_pinned_and_calls_no_raw_apt()
     local workflows = {}
-    for _, name in ipairs({ "ci.yml", "docs.yml", "publish.yml", "docs-preview-cleanup.yml" }) do
+    for _, name in ipairs({ "ci.yml", "docs.yml", "publish.yml" }) do
         workflows[name] = files.read(repo.root .. "/.github/workflows/" .. name)
     end
     workflows["lua-tools"] = files.read(repo.root .. "/.github/actions/lua-tools/action.yml")
@@ -629,22 +629,9 @@ function M.test_the_lua_tools_action_runs_one_command_per_step()
     test.assertEquals(command_problems(action, "lua-tools"), {})
 end
 
-function M.test_publish_and_the_preview_cleanup_run_one_command_per_step()
-    for _, name in ipairs({ "publish.yml", "docs-preview-cleanup.yml" }) do
-        local text = files.read(repo.root .. "/.github/workflows/" .. name)
-        test.assertEquals(command_problems(text, name), {})
-    end
-end
-
-function M.test_the_preview_cleanup_runs_when_a_same_repository_pull_request_closes()
-    local cleanup = files.read(repo.root .. "/.github/workflows/docs-preview-cleanup.yml")
-    test.assertStrContains(cleanup, "\non:\n  pull_request:\n    types: [closed]\n\npermissions:")
-    local job = split_jobs(cleanup).cleanup
-    test.assertEquals(
-        field(job, "if"),
-        "github.event.pull_request.head.repo.full_name == github.repository"
-    )
-    test.assertEquals(field(job, "environment"), "docs-preview-cleanup")
+function M.test_publish_runs_one_command_per_step()
+    local text = files.read(repo.root .. "/.github/workflows/publish.yml")
+    test.assertEquals(command_problems(text, "publish.yml"), {})
 end
 
 function M.test_a_run_block_counts_a_continued_line_as_one_command()
@@ -668,7 +655,7 @@ function M.test_inline_command_separators_do_not_count_inside_an_argument()
 end
 
 function M.test_no_other_workflow_opens_a_session()
-    for _, name in ipairs({ "docs.yml", "publish.yml", "docs-preview-cleanup.yml" }) do
+    for _, name in ipairs({ "docs.yml", "publish.yml" }) do
         local text = files.read(repo.root .. "/.github/workflows/" .. name)
         test.assertFalse(has(text, "mxschmitt/action-tmate"), name)
     end

@@ -1,15 +1,14 @@
 name: docs
 
-# Publishes this port's documentation to https://libtmux.org/lua/, which
-# describes master. A `v*` release tag builds the same pages from master
-# again, so their install commands name the new release. A pull request from
-# this repository gets a preview at https://libtmux.org/pr-lua-<number>/.
-#
-# libtmux/docs builds and publishes the tree, through two reusable workflows
-# pinned to one commit: port-docs.yml builds it from this repository's source,
-# and reusable-deploy.yml publishes it. Bump both pins together.
+# Publishes https://libtmux.org/lua/. A push to master publishes, and so does
+# a release tag, so that the install commands name the new release. Both build
+# the newest master, so a run that a newer one replaces in the queue loses
+# nothing. A pull request is built and checked, never published.
 
 on:
+  push:
+    branches: [master]
+    tags: ['v*']
   pull_request:
     paths:
       - 'docs/**'
@@ -19,22 +18,10 @@ on:
       - 'scripts/bootstrap/**'
       - README.md
       - .github/workflows/docs.yml
-  push:
-    branches: [master]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
-      source-ref:
-        description: Exact source ref to build
-        required: true
-        default: master
-      version:
-        description: A pull request's preview to build, as pr-N with source-ref refs/pull/N/merge. Empty builds the site's pages.
-        required: false
-        default: ''
       publish:
-        description: Publish after the exact build passes
-        required: true
+        description: Publish after the build and its checks pass
         type: boolean
         default: false
 
@@ -42,38 +29,38 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('docs-preview-lua-pr-{0}', github.event.pull_request.number) || format('docs-deploy-{0}', github.repository) }}
+  group: docs-${{ (github.event_name == 'push' || inputs.publish) && 'publish' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A fork's pull request builds without publishing.
-  build:
-    uses: libtmux/docs/.github/workflows/port-docs.yml@3aace0ad568ec580a8ca81f0154f75dec6ed4c26
-    with:
-      port: lua
-      publish-previews: true
-      source-ref: ${{ inputs.source-ref }}
-      version: ${{ inputs.version }}
-      publish: ${{ inputs.publish == true }}
-
-  publish:
-    needs: build
-    if: needs.build.outputs.should-publish == 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ (github.event_name == 'push' || inputs.publish) && 'docs' || '' }}
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@3aace0ad568ec580a8ca81f0154f75dec6ed4c26
-    with:
-      path-prefix: ${{ matrix.tree }}
-      artifact: docs-lua-${{ matrix.version }}
-      version-kind: ${{ matrix.kind }}
-      require-current-pr: true
-      port: lua
-      version: ${{ matrix.version }}
-      environment: ${{ matrix.kind == 'pr' && 'docs-preview' || 'docs' }}
-    secrets:
-      role-arn: ${{ secrets[matrix.kind == 'pr' && 'LIBTMUX_DOCS_PREVIEW_ROLE_ARN' || 'LIBTMUX_DOCS_ROLE_ARN'] }}
-      bucket: ${{ secrets.LIBTMUX_DOCS_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ (github.event_name == 'push' || inputs.publish) && 'master' || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.9.9
+          cache: false
+      - name: Build the exporter's LuaJIT and language server
+        run: |
+          lua scripts/bootstrap/bootstrap.lua runtimes luajit
+          lua scripts/bootstrap/bootstrap.lua rocks dev live --lua=.cache/toolchains/luajit-2.1/bin/luajit
+          lua scripts/bootstrap/bootstrap.lua luals
+      - uses: libtmux/docs@7ee32071364d87e55d5c09785398fb12f4ad831f
+        with:
+          port: lua
+          prepare: |
+            .cache/toolchains/luajit-2.1/bin/luajit scripts/docs/docs.lua export --source "$PWD" \
+              --luals "$PWD/.cache/tools/luals-3.19.1/bin/lua-language-server" --output "$PWD/docs/_build"
+          publish: ${{ github.event_name == 'push' || inputs.publish == true }}
+          role-arn: ${{ secrets.LIBTMUX_DOCS_ROLE_ARN }}
+          bucket: ${{ secrets.LIBTMUX_DOCS_BUCKET }}
