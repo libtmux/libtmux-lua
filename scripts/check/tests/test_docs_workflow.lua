@@ -36,9 +36,9 @@ end
 
 function M.test_the_build_can_run_the_plan_that_proves_the_core_examples()
     has('echo "$PWD/.cache/toolchains/luajit-2.1/bin" >> "$GITHUB_PATH"\n')
-    for _, path in ipairs({ "scripts/ci_plan/**", "scripts/package/**", ".github/workflows/ci.yml" }) do
-        has(path)
-    end
+    has("      - 'scripts/ci_plan/**'\n")
+    has("      - 'scripts/package/**'\n")
+    has("      - .github/workflows/ci.yml\n")
 end
 
 return M
