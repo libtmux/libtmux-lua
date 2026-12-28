@@ -1,0 +1,49 @@
+schema = 1
+
+[ports.lua]
+projectName = "libtmux-lua"
+logoLanguage = "lua"
+shortName = "Lua"
+name = "Lua"
+language = "Lua"
+packageName = "libtmux"
+repo = "libtmux/libtmux-lua"
+checkout = "~/work/libtmux/libtmux-lua"
+worktree = "~/work/libtmux/libtmux-lua-docs"
+tagGrammar = "luarocks"
+renderer = "astro"
+generator = "LuaLS JSON"
+
+[ports.lua.productAvailability]
+workspace = "excluded"
+mcp = "excluded"
+
+[ports.lua.docsDispatch]
+workflow = "docs.yml"
+
+[[ports.lua.installs]]
+label = "LuaRocks"
+target = "Terminal"
+lang = "console"
+code = "luarocks --local install libtmux"
+
+[ports.lua.registry]
+name = "LuaRocks"
+url = "https://luarocks.org/modules/tony/libtmux"
+icon = "luarocks"
+
+[ports.lua.initProject]
+code = "luarocks init"
+lang = "console"
+
+[ports.lua.installForms.release]
+code = "luarocks --local install libtmux"
+lang = "console"
+
+[ports.lua.installForms.prerelease]
+code = "luarocks --local install libtmux {version}"
+lang = "console"
+
+[ports.lua.installForms.git]
+code = "git clone --branch {tag} --depth 1 https://github.com/libtmux/libtmux-lua.git vendor/libtmux && ./luarocks make vendor/libtmux/rockspecs/libtmux-scm-1.rockspec"
+lang = "console"

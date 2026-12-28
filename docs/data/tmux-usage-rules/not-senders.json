@@ -1,0 +1,432 @@
+[
+  {
+    "port": "lua",
+    "owner": "Configurable",
+    "kind": "no-send",
+    "why": "Configurable declares the shared option and hook methods as fields of a type; the handles that implement them are the symbols that send.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/entity.lua",
+        "has": [
+          "---@class libtmux.Configurable<T>"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "clear_history"
+    ],
+    "commands": [
+      "clear-prompt-history"
+    ],
+    "kind": "other-command",
+    "why": "clear_history sends clear-history; clear-prompt-history is a different command.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/pane.lua",
+        "has": [
+          "clear-history"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "copy_command"
+    ],
+    "commands": [
+      "copy-mode"
+    ],
+    "kind": "other-command",
+    "why": "copy_command sends send-keys -X to the pane's copy mode; it does not send copy-mode.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/pane.lua",
+        "has": [
+          "copy_command = \"send-keys\","
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "get_hook"
+    ],
+    "commands": [
+      "list-panes",
+      "show-hooks"
+    ],
+    "kind": "other-command",
+    "why": "get_hook reads hooks and options with show-options, which has its own entry, and sends neither show-hooks nor a pane, session or window listing.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "get_option",
+      "list_options",
+      "list_hooks"
+    ],
+    "commands": [
+      "list-panes"
+    ],
+    "kind": "other-command",
+    "why": "These read options and hooks with show-options, which has its own entry; they send no list-panes.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "move_to"
+    ],
+    "commands": [
+      "move-pane"
+    ],
+    "kind": "other-command",
+    "why": "move_to moves a pane with join-pane, which has its own entry; it does not send move-pane.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/topology.lua",
+        "has": [
+          "join-pane"
+        ],
+        "within": "prepare"
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "close"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "no-send",
+    "why": "close stops the programs the handle started and releases its connections; the tmux daemon keeps running and no kill-server is sent.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/server.lua",
+        "has": [
+          "return program.close_server(state)"
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/program.lua",
+        "has": [
+          "return state.bound:close()"
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/program.lua",
+        "has": [
+          "local closed, err = state.bound:close():await()"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "delete_buffer"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "other-command",
+    "why": "delete_buffer sends delete-buffer, and not kill-server.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/buffer.lua",
+        "has": [
+          "delete-buffer"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "get_hook"
+    ],
+    "commands": [
+      "show-hooks"
+    ],
+    "kind": "other-command",
+    "why": "get_hook reads hooks and options with show-options, which has its own entry, and sends neither show-hooks nor a pane, session or window listing.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "remove_environment"
+    ],
+    "commands": [
+      "kill-server"
+    ],
+    "kind": "other-command",
+    "why": "remove_environment unsets a variable with set-environment, and not kill-server or kill-session.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/environment.lua",
+        "has": [
+          "set-environment"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "set_buffer"
+    ],
+    "commands": [
+      "set-buffer"
+    ],
+    "kind": "other-command",
+    "why": "set_buffer stores text with load-buffer, which has its own entry; it does not send set-buffer.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/buffer.lua",
+        "has": [
+          "load-buffer"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Session",
+    "names": [
+      "attach"
+    ],
+    "commands": [
+      "attach-session"
+    ],
+    "kind": "no-send",
+    "why": "attach is refused: interactive attachment is not supported, and the operation is recorded as not sent.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/client.lua",
+        "has": [
+          "interactive attachment requires a Session"
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/client.lua",
+        "has": [
+          "effect = \"not_sent\""
+        ],
+        "within": "attach"
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Session",
+    "names": [
+      "get_environment",
+      "list_environment"
+    ],
+    "commands": [
+      "list-sessions"
+    ],
+    "kind": "other-command",
+    "why": "get_environment and list_environment read with show-environment, which has its own entry; they send no list-sessions.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/environment.lua",
+        "has": [
+          "show-environment"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Session",
+    "names": [
+      "get_hook"
+    ],
+    "commands": [
+      "list-sessions",
+      "show-hooks"
+    ],
+    "kind": "other-command",
+    "why": "get_hook reads hooks and options with show-options, which has its own entry, and sends neither show-hooks nor a pane, session or window listing.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Session",
+    "names": [
+      "get_option",
+      "list_options",
+      "list_hooks"
+    ],
+    "commands": [
+      "list-sessions"
+    ],
+    "kind": "other-command",
+    "why": "These read options and hooks with show-options, which has its own entry; they send no list-sessions.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Session",
+    "names": [
+      "remove_environment"
+    ],
+    "commands": [
+      "kill-session"
+    ],
+    "kind": "other-command",
+    "why": "remove_environment unsets a variable with set-environment, and not kill-server or kill-session.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/environment.lua",
+        "has": [
+          "set-environment"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Window",
+    "names": [
+      "get_hook"
+    ],
+    "commands": [
+      "list-windows",
+      "show-hooks"
+    ],
+    "kind": "other-command",
+    "why": "get_hook reads hooks and options with show-options, which has its own entry, and sends neither show-hooks nor a pane, session or window listing.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Window",
+    "names": [
+      "get_option",
+      "list_options",
+      "list_hooks"
+    ],
+    "commands": [
+      "list-windows"
+    ],
+    "kind": "other-command",
+    "why": "These read options and hooks with show-options, which has its own entry; they send no list-windows.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/settings.lua",
+        "has": [
+          "commands[1] = argv(\"show-options\", resolved, name,"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Pane",
+    "names": [
+      "wait_for_text"
+    ],
+    "commands": [
+      "wait-for"
+    ],
+    "kind": "no-send",
+    "why": "wait_for_text polls the pane with capture-pane and a run-shell marker until the text appears; it never sends tmux's wait-for.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/pane.lua",
+        "has": [
+          "function M.wait_for_text(state, owned, text, options)"
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/pane.lua",
+        "has": [
+          "local call = execution.group(rt, state.bound, {"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "lua",
+    "owner": "Server",
+    "names": [
+      "start_program"
+    ],
+    "commands": [
+      "start-server"
+    ],
+    "kind": "other-command",
+    "why": "start_program creates the program session with new-session on the connected server, which has its own entry; it does not send start-server.",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/program.lua",
+        "has": [
+          "local prepared = domain.prepare(runtime, \"session\", nil, options, format)"
+        ]
+      }
+    ]
+  }
+]

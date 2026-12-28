@@ -1,0 +1,23 @@
+{
+  "typed-graph": [
+    "libtmux.Server:new_session",
+    "libtmux.Session:new_window",
+    "libtmux.Pane:split"
+  ],
+  "watch": [
+    "libtmux.Server:observe",
+    "libtmux.Observation:watch_pane"
+  ],
+  "send-keys": [
+    "libtmux.Pane:send_text",
+    "libtmux.Pane:send_keys",
+    "libtmux.Pane:wait_for_text"
+  ],
+  "rename-windows": [
+    "libtmux.Window:rename"
+  ],
+  "create-windows": [
+    "libtmux.Session:new_window",
+    "libtmux.Window:snapshot"
+  ]
+}

@@ -163,7 +163,12 @@ local function documents()
         end
     end
     for _, relative in ipairs(fs.walk(ROOT .. "/docs")) do
-        if relative:match("%.md$") and not relative:match("^_build/") then
+        -- The pages of libtmux.org link by web address, which its own build checks.
+        if
+            relative:match("%.md$")
+            and not relative:match("^_build/")
+            and not relative:match("^pages/")
+        then
             found[#found + 1] = "docs/" .. relative
         end
     end

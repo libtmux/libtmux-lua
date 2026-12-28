@@ -1,0 +1,48 @@
+{
+  "revision": "d8266f22bb7ddace64b597fc35899ab72c71cf9f",
+  "workflow": ".github/workflows/ci.yml",
+  "inputs": {
+    ".github/workflows/ci.yml": "737aba66233703f00bf9a6026f404d37d8332f3a93b0d8aaa3dcb638fbccd9bc",
+    "scripts/ci_plan/ci_plan.lua": "ad2da1b13ae5eb0cc30fc412296524c3bb6d7e10a2e8ab1300ad332624d96877",
+    "scripts/ci_plan/cli.lua": "ecaac1667b54491a14743465a4244b98faaf3f8bd402248b8d035df56e73ec78",
+    "scripts/ci_plan/planner.lua": "15b10828b623bb0fce6ec8b98daff3a3edc692c93730d4402b9feff5a471c3e4",
+    "data/ci-matrix.json": "2d9d685adaeda667e9c490c38042c060f225b6dde3ac55e48a3a197c42bd815d",
+    "data/tmux-options.json": "8cd54138959ef993684d3173d8e04c2c168a3bd8c6b8f7f1db51509a3ed30d7b",
+    "scripts/check/check.lua": "7e8783b97aa4fe3c4aa821ac9a9cfb7d252624881feba8ab8e273fac4490e388",
+    "scripts/check/gates.lua": "e03bfb5620232deb2607c06c1bbd6cd6ebf008feb4650ce823d67a1e5f14f974",
+    "scripts/package/main.lua": "3a123341da6e9ca69517587a7d498282770ae3f4fc4f6e72f066f3e9ed680125",
+    "scripts/package/package.lua": "576e47b9a9a4b0c50468110e01d9a2ca9643013074842db8c06e4373f3a95584",
+    "examples/api/manifest.json": "d9b509cfd097f7ba59fb34617ca7a46b4146d68f81cb9a2257728340b0de4403",
+    "examples/api/watch_pane.lua": "577d42c85d2e0062afad1e044d861addac8da79bdbdbfeedc32d07a90325b3b4",
+    "examples/api/send_keys.lua": "8226e47a7ae229aaddf15f8fb21371d50355364ac33054b62b07ce377bc7ed33",
+    "examples/api/refresh.lua": "7d5bc501b0b294f7a821db60cef28a701d88979807c92408e8ab1d7e03405556",
+    "examples/api/new_window.lua": "8a0548ce192625281c021b1828f23af504fa03626e15dad8fe4f844ea0e52853",
+    "examples/api/README.md": "ce99afb6ba1a928112456259eb2206ae2955d7bba8ac4e0a59517c6dedd99442"
+  },
+  "events": {
+    "pull_request": [
+      {
+        "name": "Outer floor",
+        "gate": "outer",
+        "tmux": "3.3a"
+      },
+      {
+        "name": "Outer current",
+        "gate": "outer",
+        "tmux": "3.8"
+      }
+    ],
+    "push": [
+      {
+        "name": "Outer floor",
+        "gate": "outer",
+        "tmux": "3.3a"
+      },
+      {
+        "name": "Outer current",
+        "gate": "outer",
+        "tmux": "3.8"
+      }
+    ]
+  }
+}
