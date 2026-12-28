@@ -16,6 +16,11 @@ on:
       - 'examples/**'
       - 'scripts/docs/**'
       - 'scripts/bootstrap/**'
+      # The docs show an example only while CI plans a job that runs it and checks its output.
+      - 'scripts/check/gates.lua'
+      - 'scripts/ci_plan/**'
+      - 'scripts/package/**'
+      - .github/workflows/ci.yml
       - README.md
       - .github/workflows/docs.yml
   workflow_dispatch:
@@ -55,7 +60,8 @@ jobs:
           lua scripts/bootstrap/bootstrap.lua runtimes luajit
           lua scripts/bootstrap/bootstrap.lua rocks dev live --lua=.cache/toolchains/luajit-2.1/bin/luajit
           lua scripts/bootstrap/bootstrap.lua luals
-      - uses: libtmux/docs@7ee32071364d87e55d5c09785398fb12f4ad831f
+          echo "$PWD/.cache/toolchains/luajit-2.1/bin" >> "$GITHUB_PATH"
+      - uses: libtmux/docs@0823b0fcc9ff396f3eae6122577af058f2b835f5
         with:
           port: lua
           prepare: |
