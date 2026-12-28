@@ -1,0 +1,1432 @@
+{
+  "commands": [
+    "attach-session",
+    "bind-key",
+    "break-pane",
+    "capture-pane",
+    "choose-buffer",
+    "choose-client",
+    "choose-tree",
+    "clear-history",
+    "clear-prompt-history",
+    "clock-mode",
+    "command-prompt",
+    "confirm-before",
+    "copy-mode",
+    "customize-mode",
+    "delete-buffer",
+    "detach-client",
+    "display-menu",
+    "display-message",
+    "display-panes",
+    "display-popup",
+    "find-window",
+    "has-session",
+    "if-shell",
+    "join-pane",
+    "kill-pane",
+    "kill-server",
+    "kill-session",
+    "kill-window",
+    "last-pane",
+    "last-window",
+    "link-window",
+    "list-buffers",
+    "list-clients",
+    "list-commands",
+    "list-keys",
+    "list-panes",
+    "list-sessions",
+    "list-windows",
+    "load-buffer",
+    "lock-client",
+    "lock-server",
+    "lock-session",
+    "move-pane",
+    "move-window",
+    "new-pane",
+    "new-session",
+    "new-window",
+    "next-layout",
+    "next-window",
+    "paste-buffer",
+    "pipe-pane",
+    "previous-layout",
+    "previous-window",
+    "refresh-client",
+    "rename-session",
+    "rename-window",
+    "resize-pane",
+    "resize-window",
+    "respawn-pane",
+    "respawn-window",
+    "rotate-window",
+    "run-shell",
+    "save-buffer",
+    "select-layout",
+    "select-pane",
+    "select-window",
+    "send-keys",
+    "send-prefix",
+    "server-access",
+    "set-buffer",
+    "set-environment",
+    "set-hook",
+    "set-option",
+    "set-window-option",
+    "show-buffer",
+    "show-environment",
+    "show-hooks",
+    "show-messages",
+    "show-options",
+    "show-prompt-history",
+    "show-window-options",
+    "source-file",
+    "split-window",
+    "start-server",
+    "suspend-client",
+    "swap-pane",
+    "swap-window",
+    "switch-client",
+    "unbind-key",
+    "unlink-window",
+    "wait-for"
+  ],
+  "port": "lua",
+  "repo": "libtmux/libtmux-lua",
+  "revision": "998db0e90adb221c5d987a0b07d31255f2e48cee",
+  "schemaVersion": 1,
+  "symbols": {
+    "libtmux.Pane:break_out": [
+      {
+        "command": "break-pane",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:293"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:capture": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:13",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:180"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:capture_to_buffer": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:14",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:195"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:clear_history": [
+      {
+        "command": "clear-history",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:15",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:190"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:copy_command": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:19",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:218"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:copy_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:18",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:210"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:get_hook": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:98"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:get_option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:78"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:kill": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:21",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:232",
+          "lua/libtmux/_internal/entity.lua:233"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:list_hooks": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:103"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:list_options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:83"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:move_to": [
+      {
+        "command": "join-pane",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:399",
+          "lua/libtmux/_internal/entity.lua:285"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:paste_buffer": [
+      {
+        "command": "paste-buffer",
+        "evidence": [
+          "lua/libtmux/_internal/buffer.lua:11",
+          "lua/libtmux/_internal/buffer.lua:146",
+          "lua/libtmux/_internal/entity.lua:307"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:resize": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:20",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:226",
+          "lua/libtmux/_internal/entity.lua:227"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:respawn": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:22",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:258",
+          "lua/libtmux/_internal/entity.lua:259"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:run_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:241",
+          "lua/libtmux/_internal/entity.lua:118"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:select": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:23",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:264",
+          "lua/libtmux/_internal/entity.lua:265"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:send_keys": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:17",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:205"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:send_text": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:16",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:200"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:108"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:88"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:set_title": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:24",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:302"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "lua/libtmux/_internal/domain.lua:7",
+          "lua/libtmux/_internal/domain.lua:174",
+          "lua/libtmux/_internal/entity.lua:323"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:swap": [
+      {
+        "command": "swap-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:25",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/entity.lua:312",
+          "lua/libtmux/_internal/entity.lua:313"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:113"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:93"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Pane:wait_for_text": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:928",
+          "lua/libtmux/_internal/pane.lua:927",
+          "lua/libtmux/_internal/pane.lua:750",
+          "lua/libtmux/_internal/entity.lua:185"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "run-shell",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:930",
+          "lua/libtmux/_internal/pane.lua:927",
+          "lua/libtmux/_internal/pane.lua:750",
+          "lua/libtmux/_internal/entity.lua:185"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Program:screen": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:350",
+          "lua/libtmux/_internal/program.lua:348",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:952"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "display-message",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:349",
+          "lua/libtmux/_internal/program.lua:348",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:952"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Program:send_keys": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:17",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/program.lua:902",
+          "lua/libtmux/_internal/program.lua:914",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:930"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Program:send_text": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "lua/libtmux/_internal/pane.lua:16",
+          "lua/libtmux/_internal/pane.lua:229",
+          "lua/libtmux/_internal/program.lua:902",
+          "lua/libtmux/_internal/program.lua:914",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:926"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.ProgramCleanup.pane_closed": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:393"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.Runtime:start_server": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:1194",
+          "lua/libtmux/_internal/server.lua:1192",
+          "lua/libtmux/_internal/server.lua:1226",
+          "lua/libtmux/_internal/runtime.lua:1068"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "start-server",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:1193",
+          "lua/libtmux/_internal/server.lua:1192",
+          "lua/libtmux/_internal/server.lua:1226",
+          "lua/libtmux/_internal/runtime.lua:1068"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Runtime:with_server": [
+      {
+        "command": "kill-server",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:879",
+          "lua/libtmux/_internal/server.lua:906",
+          "lua/libtmux/_internal/server.lua:1029",
+          "lua/libtmux/_internal/server.lua:1052",
+          "lua/libtmux/_internal/server.lua:1269",
+          "lua/libtmux/_internal/server.lua:1256",
+          "lua/libtmux/_internal/runtime.lua:1072"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:1194",
+          "lua/libtmux/_internal/server.lua:1192",
+          "lua/libtmux/_internal/server.lua:1248",
+          "lua/libtmux/_internal/runtime.lua:1072"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "start-server",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:1193",
+          "lua/libtmux/_internal/server.lua:1192",
+          "lua/libtmux/_internal/server.lua:1248",
+          "lua/libtmux/_internal/runtime.lua:1072"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:delete_buffer": [
+      {
+        "command": "delete-buffer",
+        "evidence": [
+          "lua/libtmux/_internal/buffer.lua:11",
+          "lua/libtmux/_internal/buffer.lua:146",
+          "lua/libtmux/_internal/server.lua:479",
+          "lua/libtmux/_internal/buffer.lua:129",
+          "lua/libtmux/_internal/support/capabilities.lua:68"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "except before tmux 3.4"
+      }
+    ],
+    "libtmux.Server:detach_client": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "lua/libtmux/_internal/client.lua:103",
+          "lua/libtmux/_internal/server.lua:483"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-clients",
+        "evidence": [
+          "lua/libtmux/_internal/client.lua:129",
+          "lua/libtmux/_internal/server.lua:483"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:get_environment": [
+      {
+        "command": "show-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/server.lua:443"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:get_hook": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/server.lua:427"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:get_option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/server.lua:411"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:list_environment": [
+      {
+        "command": "show-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/server.lua:447"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:list_hooks": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/server.lua:431"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:list_options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/server.lua:415"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:new_session": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "lua/libtmux/_internal/domain.lua:7",
+          "lua/libtmux/_internal/domain.lua:174",
+          "lua/libtmux/_internal/server.lua:491"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:remove_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/server.lua:459"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:run_program": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "lua/libtmux/_internal/domain.lua:7",
+          "lua/libtmux/_internal/domain.lua:174",
+          "lua/libtmux/_internal/program.lua:574",
+          "lua/libtmux/_internal/program.lua:577",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:854",
+          "lua/libtmux/_internal/server.lua:545"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:599",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:854",
+          "lua/libtmux/_internal/server.lua:545"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:600",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:854",
+          "lua/libtmux/_internal/server.lua:545"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:598",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:854",
+          "lua/libtmux/_internal/server.lua:545"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:set_buffer": [
+      {
+        "command": "load-buffer",
+        "evidence": [
+          "lua/libtmux/_internal/buffer.lua:11",
+          "lua/libtmux/_internal/buffer.lua:146",
+          "lua/libtmux/_internal/server.lua:471"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/server.lua:451"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/server.lua:435"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/server.lua:419"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:show_buffer": [
+      {
+        "command": "show-buffer",
+        "evidence": [
+          "lua/libtmux/_internal/buffer.lua:11",
+          "lua/libtmux/_internal/buffer.lua:146",
+          "lua/libtmux/_internal/server.lua:475"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:snapshot": [
+      {
+        "command": "list-buffers",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:28",
+          "lua/libtmux/_internal/server.lua:185",
+          "lua/libtmux/_internal/server.lua:317",
+          "lua/libtmux/_internal/server.lua:463"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-clients",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:27",
+          "lua/libtmux/_internal/server.lua:185",
+          "lua/libtmux/_internal/server.lua:317",
+          "lua/libtmux/_internal/server.lua:463"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-panes",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:25",
+          "lua/libtmux/_internal/server.lua:185",
+          "lua/libtmux/_internal/server.lua:317",
+          "lua/libtmux/_internal/server.lua:463"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      },
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:23",
+          "lua/libtmux/_internal/server.lua:185",
+          "lua/libtmux/_internal/server.lua:317",
+          "lua/libtmux/_internal/server.lua:463"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-windows",
+        "evidence": [
+          "lua/libtmux/_internal/server.lua:24",
+          "lua/libtmux/_internal/server.lua:185",
+          "lua/libtmux/_internal/server.lua:317",
+          "lua/libtmux/_internal/server.lua:463"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      }
+    ],
+    "libtmux.Server:start_program": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "lua/libtmux/_internal/domain.lua:7",
+          "lua/libtmux/_internal/domain.lua:174",
+          "lua/libtmux/_internal/program.lua:574",
+          "lua/libtmux/_internal/program.lua:577",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:850",
+          "lua/libtmux/_internal/server.lua:541"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:599",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:850",
+          "lua/libtmux/_internal/server.lua:541"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:600",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:850",
+          "lua/libtmux/_internal/server.lua:541"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/program.lua:598",
+          "lua/libtmux/_internal/program.lua:597",
+          "lua/libtmux/_internal/program.lua:318",
+          "lua/libtmux/_internal/program.lua:783",
+          "lua/libtmux/_internal/program.lua:850",
+          "lua/libtmux/_internal/server.lua:541"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:switch_client": [
+      {
+        "command": "list-clients",
+        "evidence": [
+          "lua/libtmux/_internal/client.lua:129",
+          "lua/libtmux/_internal/server.lua:487"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "switch-client",
+        "evidence": [
+          "lua/libtmux/_internal/client.lua:93",
+          "lua/libtmux/_internal/server.lua:487"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/server.lua:455"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/server.lua:439"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Server:unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/server.lua:423"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:get_environment": [
+      {
+        "command": "show-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/entity.lua:123"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:get_hook": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:98"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:get_option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:78"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:kill": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:68",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:232",
+          "lua/libtmux/_internal/entity.lua:233"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:list_environment": [
+      {
+        "command": "show-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/entity.lua:128"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:list_hooks": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:103"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:list_options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:83"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:navigate_window": [
+      {
+        "command": "last-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:470",
+          "lua/libtmux/_internal/entity.lua:243"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the direction is \"last\""
+      },
+      {
+        "command": "next-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:470",
+          "lua/libtmux/_internal/entity.lua:243"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the direction is \"next\""
+      },
+      {
+        "command": "previous-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:470",
+          "lua/libtmux/_internal/entity.lua:243"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the direction is \"previous\""
+      }
+    ],
+    "libtmux.Session:new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "lua/libtmux/_internal/domain.lua:7",
+          "lua/libtmux/_internal/domain.lua:174",
+          "lua/libtmux/_internal/entity.lua:318"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:remove_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/entity.lua:143"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:rename": [
+      {
+        "command": "rename-session",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:67",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:238"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:renumber_windows": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:69",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:248"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:run_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:241",
+          "lua/libtmux/_internal/entity.lua:118"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/entity.lua:133"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:108"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:88"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "lua/libtmux/_internal/environment.lua:31",
+          "lua/libtmux/_internal/entity.lua:138"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:113"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Session:unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:93"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:get_hook": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:98"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:get_option": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:78"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:kill": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:74",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:232",
+          "lua/libtmux/_internal/entity.lua:233"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:76",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:253"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:list_hooks": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:103"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:list_options": [
+      {
+        "command": "show-options",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:231",
+          "lua/libtmux/_internal/entity.lua:83"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:rename": [
+      {
+        "command": "rename-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:73",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:238"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:resize": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:75",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:226",
+          "lua/libtmux/_internal/entity.lua:227"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:respawn": [
+      {
+        "command": "respawn-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:77",
+          "lua/libtmux/_internal/topology.lua:343",
+          "lua/libtmux/_internal/entity.lua:258",
+          "lua/libtmux/_internal/entity.lua:259"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:run_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:241",
+          "lua/libtmux/_internal/entity.lua:118"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:108"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:319",
+          "lua/libtmux/_internal/entity.lua:88"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:113"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.Window:unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "lua/libtmux/_internal/settings.lua:228",
+          "lua/libtmux/_internal/settings.lua:239",
+          "lua/libtmux/_internal/entity.lua:93"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.WindowLink:link": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:81",
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:270"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.WindowLink:move": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:82",
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:275"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.WindowLink:select": [
+      {
+        "command": "select-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:80",
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:264",
+          "lua/libtmux/_internal/entity.lua:265"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.WindowLink:swap": [
+      {
+        "command": "swap-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:83",
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:312",
+          "lua/libtmux/_internal/entity.lua:313"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.WindowLink:unlink": [
+      {
+        "command": "unlink-window",
+        "evidence": [
+          "lua/libtmux/_internal/topology.lua:84",
+          "lua/libtmux/_internal/topology.lua:205",
+          "lua/libtmux/_internal/entity.lua:280"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ]
+  }
+}

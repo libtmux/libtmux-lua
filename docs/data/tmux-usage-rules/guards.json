@@ -1,0 +1,29 @@
+[
+  {
+    "port": "lua",
+    "name": "guard",
+    "purpose": "refuses an operation on a window link that was removed or replaced, or on a pane that left its window",
+    "conditional": true,
+    "when": "the operation is given a window link",
+    "evidence": [
+      {
+        "at": "lua/libtmux/_internal/topology.lua",
+        "has": [
+          "local function guard(ref, argv, pane_id)"
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/topology.lua:175",
+        "has": [
+          "\"if-shell\""
+        ]
+      },
+      {
+        "at": "lua/libtmux/_internal/topology.lua",
+        "has": [
+          "guard(destination, argv)"
+        ]
+      }
+    ]
+  }
+]

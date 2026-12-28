@@ -1,0 +1,14 @@
+{
+  "repo": "libtmux/libtmux-lua",
+  "revision": "998db0e90adb221c5d987a0b07d31255f2e48cee",
+  "distributions": [
+    {
+      "name": "libtmux",
+      "version": "0.2.0alpha2-1",
+      "manifest": "release.json",
+      "repo": "libtmux/libtmux-lua",
+      "revision": "998db0e90adb221c5d987a0b07d31255f2e48cee"
+    }
+  ],
+  "units": []
+}
