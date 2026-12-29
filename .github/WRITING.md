@@ -123,8 +123,8 @@ CI, and release-tooling changes go there when preparing user-visible notes;
 `scripts/release/main.lua changelogs` enforces the `# Changelog` /
 ``Notable changes to `libtmux`.`` header and `## Unreleased` section.
 
-Name changed defaults and `0.1.N` incompatibilities with their migration in
-the same bullet, and omit invisible refactors and descriptions of effort.
+Describe changed defaults and incompatibilities alongside their migration
+steps. Omit invisible refactors and descriptions of effort.
 Release notes explain what an upgrader needs to know and any required action
 without claiming unverified publication, compatibility, or gate results.
 

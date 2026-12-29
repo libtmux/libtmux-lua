@@ -28,11 +28,11 @@ The [root README][root-readme] shows a first tmux program, and the
 
 ## Quick start
 
-From a fresh shell at the repository root, install the published
-`0.1.1-1` rock to run the query below.
+From a fresh shell at the repository root, install libtmux `0.2.0-1` to
+run the query below.
 
 ```console
-$ luarocks --local install libtmux 0.1.1-1
+$ luarocks --local install libtmux 0.2.0-1
 ```
 
 ```console
@@ -86,12 +86,13 @@ $ lua examples/native_query.lua
 
 ## Modules
 
-`require("libtmux")._VERSION` gives the rock's version. In an SCM build,
-use `option_names`, `hook_names` and `setting_descriptor` to look up a tmux
-release's settings before connecting. See the [settings guide](../../docs/settings.md).
+`require("libtmux")._VERSION` returns the library's version. Use
+`option_names`, `hook_names` and `setting_descriptor` to look up a tmux
+release's settings before connecting. See the
+[settings guide](../../docs/settings.md).
 
-The live examples use the checkout's `Runtime:start_server`. Standalone
-Lua loads the SCM rock. Neovim loads the checkout from its runtime path.
+The live examples use `Runtime:start_server`. Standalone Lua loads the
+installed rock. Neovim loads the checkout from its runtime path.
 
 ### [`libtmux.runtime.luv`][ref-runtime-luv]: the standalone loop
 
@@ -135,8 +136,7 @@ must(adapter.run(function(runtime)
 end))
 ```
 
-After [installing the checkout's SCM rock and luv][ex-setup], run this
-from the repository root.
+After [installing libtmux and luv][ex-setup], run this at the repository root.
 
 ```console
 $ lua examples/api/new_session.lua
@@ -232,7 +232,7 @@ of a table. The [query guide][guide-query] lists the criteria both accept.
 [changes]: https://github.com/libtmux/libtmux-lua/blob/master/CHANGES.md
 [ex-new-session]: https://github.com/libtmux/libtmux-lua/blob/master/examples/api/new_session.lua
 [ex-nvim-snapshot]: https://github.com/libtmux/libtmux-lua/blob/master/examples/nvim_snapshot.lua
-[ex-setup]: https://github.com/libtmux/libtmux-lua/blob/master/examples/api/README.md
+[ex-setup]: ../../README.md#quick-start
 [guide-query]: https://github.com/libtmux/libtmux-lua/blob/master/docs/query.md
 [guide-start-server]: https://github.com/libtmux/libtmux-lua/blob/master/docs/runtime.md#start-a-private-server
 [mcp-clients]: https://libtmux-mcp.git-pull.com/clients/

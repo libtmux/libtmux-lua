@@ -32,11 +32,13 @@ Send `19 + 23` to a calculator in a private tmux pane and read back `42`.
 The example runs `awk` in its own tmux server and stops the server afterward.
 It reads the reply over control mode, which needs tmux 3.7 or newer.
 
-Clone the repository for `Runtime:start_server`. The published `0.1.1-1`
-rock can run the [local query example](#packages).
+LuaRocks installs the library. To get the example files, clone the matching
+`v0.2.0` tag. You can run the [local query example](#packages) without tmux
+or `luv`.
 
 ```console
-$ git clone https://github.com/libtmux/libtmux-lua.git && cd libtmux-lua
+$ git clone --depth 1 --branch v0.2.0 \
+    https://github.com/libtmux/libtmux-lua.git && cd libtmux-lua
 ```
 
 **From a shell.** Use LuaRocks configured for the Lua you run. To build
@@ -55,10 +57,10 @@ configured for the distribution's Lua.
 $ luarocks --local install luv 1.53.0-1
 ```
 
-Build the checkout's rock and add the local rocks to Lua's search paths.
+Install libtmux and add the local rocks to Lua's search paths.
 
 ```console
-$ luarocks --local make rockspecs/libtmux-scm-1.rockspec && \
+$ luarocks --local install libtmux 0.2.0-1 && \
     eval "$(luarocks --local path)"
 ```
 
@@ -777,18 +779,18 @@ Reference: [libtmux.org][ref-index] ·
 Registry: [LuaRocks][luarocks-libtmux] · Changelog: [`CHANGES.md`](CHANGES.md) ·
 Modules: [`lua/libtmux/`](lua/libtmux/README.md)
 
-To try the published `0.1.1-1` rock, open a fresh shell in the checkout.
-The query filters a Lua table and runs without tmux or `luv`.
+Open a fresh shell in the `v0.2.0` checkout. This query filters a Lua table
+without tmux or `luv`.
 
 ```console
-$ luarocks --local install libtmux 0.1.1-1 && \
+$ luarocks --local install libtmux 0.2.0-1 && \
     eval "$(luarocks --local path)" && \
     lua examples/native_query.lua
 %1	nvim
 %3	vim
 ```
 
-To install the checkout as a rock, follow the [shell quick start](#quick-start).
+To run the examples that talk to tmux, follow the [quick start](#quick-start).
 
 ## What it leaves out
 
