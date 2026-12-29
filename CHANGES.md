@@ -4,98 +4,31 @@ Notable changes to `libtmux`.
 
 ## Unreleased
 
-- CI: run the docs preview cleanup when a same-repository pull request closes,
-  on `pull_request`, so the closed pull request's preview is deleted. GitHub
-  does not start the job on `pull_request_target`.
+## 0.2.0-1 (2026-12-28)
 
-## 0.2.0alpha2-1
-
-- CI: grant pull-requests: read when Publish calls ci.yml so tag pushes and release validation dispatches start cleanly.
-
-## 0.2.0alpha1-1
-
-- Docs: the README starts with a calculator in a private tmux pane. Run it
-  from standalone Lua or Neovim and read the reply over control mode.
-
-- Docs: The API export includes `examples/api/run.sh` for releases that use
-  it to start tmux. Readers can run those releases’ examples with the
-  supplied script.
-- Docs: The API export identifies the numbered rock named by the selected
-  checkout’s `release.json`, even when older rockspecs are present.
-- Docs: The API reference for `v0.1.0alpha1` can be built from its own Lua
-  types. Each release must export the classes and aliases its source declares.
-- Docs: Guides and Lua examples appear once when you rebuild the API reference
-  or change its output directory. The exporter preserves an existing guide or
-  example directory that belongs to another project.
-- `libtmux.option_names`, `libtmux.hook_names` and
-  `libtmux.setting_descriptor` describe the settings of an exact tmux release.
-  Lookups for an unlisted release return `unsupported_version` and name the
-  release whose settings are unknown. (#51, #100, #101)
-- Runtime: `Runtime:start_server` starts a private tmux server and resolves to
-  an `OwnedServer` with its `server` handle, its `socket_path` and `stop()`.
-  The server lives in a new directory under `root` (the system temporary
-  directory by default), with no configuration, none of the `TMUX`,
-  `TMUX_PANE` or `LIBTMUX_SOCKET*` variables, and `exit-empty off`, so it stays
-  up until stopped. `stop()` kills the server, waits until nothing answers and
-  removes the directory; it fails with `stop_failed` or `leaked_server` rather
-  than hide a server that survived. The runtime stops every owned server when
-  its body returns, fails or is cancelled. (#103)
-- Runtime: `Runtime:with_server(options, body)` runs the body on a private
-  server and stops it however the body ends. (#103)
-- Runtime requests find tmux on the caller's `PATH` when `binary` is omitted.
-  Pass an absolute `binary` to select another build. `Runtime:find_tmux`
-  returns the discovered path as a Request. (#109)
-- Examples: each program starts and stops its own server, so
-  `examples/api/run.sh`, which needed `sh` and `perl`, is removed. Run a program
-  with `lua examples/api/connect.lua`. The programs find tmux on `PATH`
-  and no longer read `TMUX_SOCKET`. (#103, #109)
-- Examples: by default each program starts and stops its own server, so
-  `examples/api/run.sh`, which needed `sh` and `perl`, is removed. Run a program
-  with `lua examples/api/connect.lua`; `TMUX_BIN` still selects another tmux,
-  and `TMUX_SOCKET` is no longer read. (#103)
-- Examples: set `LIBTMUX_SOCKET_PATH` to an existing server's socket to have
-  `connect.lua` find and print the `work` session there. The example leaves
-  that server running. (#116)
-- Docs: the README shows `Pane:resize` and `Window:resize` with a new tested
-  program, `examples/api/resize.lua`, and links the kill, option and hook
-  methods.
-- `luajit scripts/check/check.lua package` and `luajit scripts/package/main.lua`
-  now build and install the checkout's SCM rock and run its examples. Use
-  `luajit scripts/package/main.lua --release` to check the numbered rock.
-- Control: `Watch:next` returns `deadline_exceeded` when dispatch or output
-  delivery reaches its deadline. Pending output stays available to the next
-  read. (#136)
-- Examples: The capture example reads its command's reply when the shell
-  prints its first prompt after input begins. (#143)
-- Runtime: A version refusal during `start_server` or `with_server` stops the
-  newly started private daemon when it can be reached. (#132)
-- Runtime: Pending pane waits, batches and format-watch teardown can
-  continue with one public completion callback slot. (#137)
-- Runtime: Requests reject invalid `timeout` or `deadline` values even when
-  the other value is valid. When both are valid, the earlier limit applies.
-  (#134)
-- Runtime: Pane waits distinguish `stale_generation` after an endpoint
-  change from a confirmed daemon exit. An interrupted command group keeps
-  its partial output and reports an unknown effect. (#135)
-- Snapshots: A retained pane with an empty native PID has `pid = query.NULL`
-  in pane rows. It no longer prevents reading a live sibling. (#133)
-- Settings: Reads of string-backed colour options such as `cursor-colour`
-  return the native value without tmux's display quotes. (#138)
-- Settings: Option arrays can contain both numeric indexes and named slots.
-  A named slot no longer blocks reads of numeric entries. (#139)
-- Control: When a layout change closes a pane watch, the diagnostic tells
-  callers to open a fresh watch on the live observation. (#148)
-- `Observation:watch_pane_lines` reads complete lines with an optional reply
-  prefix and a single deadline across intervening output.
-- Await `Server:run_program(argv)` for a program’s exit code or signal, terminal
-  output and final tmux screen. Await `Server:start_program(argv)` to send text
-  or keys to its pane before waiting for it to finish. (#107)
-- The Lua API reference keeps names such as `libtmux.NamedLayout` in field
-  and return types.
-- Docs: the Lua API export uses original source lines and records SHA-256
-  digests for its Lua inputs. (#113)
-- Runtime: `Server:capabilities()` reports feature support and workarounds
-  for the daemon release checked when connecting. (#104)
+- `Runtime:start_server()` starts a private tmux server and returns an `OwnedServer` when you await it. Call `owned:stop():await()` to stop the daemon and remove its directory. The runtime cleans up remaining servers on return, error or cancellation. `Runtime:connect` still leaves existing servers running. (#103, #132)
+- `Runtime:with_server(options, body)` stops the private server as soon as the callback finishes, including when it raises an error. (#103)
+- The runtime now searches `PATH` for tmux when you omit `binary`. Await `Runtime:find_tmux()` to see the path or pass an absolute `binary` to select a specific build. (#109)
+- Await `Server:capabilities()` to see which features the connected tmux release supports and which workarounds apply. (#104)
+- Await `Server:run_program(argv)` to get a program's exit status or signal, terminal output and final screen. Use `Server:start_program(argv)` to send input or inspect the screen while it runs. (#107)
+- `Observation:watch_pane_lines` reads complete lines on tmux 3.7 or newer. You can match a reply prefix and keep one deadline across unrelated output.
+- `Watch:next` returns `deadline_exceeded` if dispatch or delivery reaches the deadline. The next read can still retrieve pending output. (#136)
+- When a layout change closes a pane watch, the diagnostic explains how to open a fresh watch on the same observation. (#148)
+- Requests validate both `timeout` and `deadline` when you supply both and use the earlier limit. (#134)
+- Pane waits report `stale_generation` when another server takes over the endpoint. Interrupted command groups keep partial output and report an unknown effect. (#135)
+- Pane waits, batches and format-watch cleanup can progress with one public completion callback slot. (#137)
+- Snapshots use `query.NULL` for a retained pane with no PID, so you can still read a live sibling pane. (#133)
+- `libtmux.option_names`, `libtmux.hook_names` and `libtmux.setting_descriptor` look up settings for an exact tmux release. They return `unsupported_version` for unknown releases. (#51, #100, #101)
+- Reads of string-backed colour options such as `cursor-colour` return the native value without display quotes. (#138)
+- On tmux 3.8, option arrays and built-in hooks support both named and numbered slots. When you iterate over entries, handle string and numeric values of `entry.index`. (#139)
+- Run examples directly with `lua examples/api/connect.lua` in place of `examples/api/run.sh`. They start and stop their own servers by default. To use an existing server with `connect.lua`, replace `TMUX_SOCKET` with `LIBTMUX_SOCKET_PATH` and provide a `work` session in place of `bootstrap`. (#103, #109, #116)
+- The quick start runs a calculator from standalone Lua or Neovim. The resize example shows how to change pane and window dimensions.
+- The capture example waits for the command's reply even if the shell prints its first prompt after input begins. (#143)
+- The API reference retains named types in fields and return values. Its exporter records source lines and SHA-256 digests and uses each checkout's version, types and example files. (#113)
+- Rebuilding the reference no longer duplicates guides or examples. The exporter preserves directories that belong to another project.
+- The package check installs the checkout's SCM rock by default. Run `luajit scripts/package/main.lua --release` to check the numbered rock.
+- The Publish workflow can now read pull requests when it runs CI for a tag or a manual validation.
+- Closing a pull request from this repository now triggers cleanup of its docs preview.
 
 ## 0.1.1-1 (2026-11-01)
 

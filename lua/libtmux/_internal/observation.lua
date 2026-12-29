@@ -391,7 +391,7 @@ end
 ---@class libtmux.LineReadOptions
 ---@field prefix? string Literal byte prefix. Earlier lines are discarded.
 ---@field timeout? number Milliseconds from submission.
----@field deadline? number Absolute monotonic milliseconds, used when timeout is absent.
+---@field deadline? number Absolute monotonic milliseconds. The earlier limit wins.
 
 ---@class libtmux.ObservationCoverage
 ---@field session_id string

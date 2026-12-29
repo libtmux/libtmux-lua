@@ -10,9 +10,8 @@ The [complete Program example](../examples/api/owned_program.lua) reads a
 calculator's answer and exit status, stops a second interactive program,
 and checks cleanup after a run deadline.
 
-Install the source build of the library and `luv` using the
-[API examples setup](../examples/api/README.md). The published `0.1.1-1` rock
-predates this API.
+Follow the [quick start](../README.md#quick-start) to install libtmux
+`0.2.0-1` and `luv`. Run the example from the repository root.
 
 ```console
 $ lua examples/api/owned_program.lua
@@ -22,7 +21,8 @@ The same example uses the
 [`libtmux.runtime.nvim` adapter](runtime.md) in Neovim.
 
 ```console
-$ nvim --headless -u NONE -i NONE -l examples/api/owned_program.lua
+$ nvim --headless -u NONE -i NONE --cmd 'set runtimepath^=.' \
+    -l examples/api/owned_program.lua
 ```
 
 The example waits for the application's reply, then awaits `program:stop()`

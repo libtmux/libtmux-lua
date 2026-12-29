@@ -444,8 +444,8 @@ when observable behavior changes.
 
 ## Releases
 
-Releases are numbered `0.1.N`: `0.1.0`, then `0.1.1`, `0.1.2` and so
-on, with no alpha or other prerelease tag unless the maintainer asks for one.
+Use `0.MINOR.PATCH` for releases such as `0.1.1` and `0.2.0`. Only add a
+prerelease suffix when the maintainer requests one.
 The API is not settled, so a release may change or remove exported
 identifiers; the changelog marks each break. The release covers the
 implemented core, with the limits recorded in the
@@ -481,7 +481,7 @@ the same check:
 $ luajit scripts/release/main.lua changelogs
 ```
 
-`0.1.N` is the source/runtime version; `-R` is the rockspec revision.
+`0.MINOR.PATCH` gives the source version and `-R` the rockspec revision.
 Source changes advance the source version, for example from `0.1.0-1` to
 `0.1.1-1`. Packaging-only fixes advance the revision to `0.1.0-2`, keeping the
 source tag `v0.1.0`. These follow the
@@ -528,8 +528,8 @@ A manual `Publish` run only validates; it never uploads.
 ### Publish after the preparation PR merges
 
 Start from clean, updated `master`, with its CI passing. Each release
-uses the lightweight source tag `v0.1.N`, such as `v0.1.1`; create it at the
-reviewed release commit:
+uses a lightweight source tag such as `v0.1.1`. Create the tag at the
+reviewed release commit.
 
 ```console
 $ git tag v0.1.1
@@ -546,9 +546,9 @@ tmux release and each refusal lane passes first. It validates the public
 source tag and packs its source rock. It checks the installed artifact, then
 verifies its checksums again in the protected upload job. That job uploads the
 same rockspec and source rock to LuaRocks, then creates a GitHub release with
-generated notes, artifacts, checksums and provenance. A version with an
-alpha, beta or rc suffix would be marked as a prerelease; `0.1.N` releases
-are not. No package is rebuilt during upload.
+generated notes, artifacts, checksums and provenance. The workflow marks
+versions with an alpha, beta or rc suffix as prereleases. It uploads the
+verified package without rebuilding it.
 
 For packaging revisions, use a separate release tag such as
 `rocks/0.1.1-2` at the reviewed packaging commit. Keep the original source
