@@ -61,7 +61,7 @@ jobs:
           lua scripts/bootstrap/bootstrap.lua rocks dev live --lua=.cache/toolchains/luajit-2.1/bin/luajit
           lua scripts/bootstrap/bootstrap.lua luals
           echo "$PWD/.cache/toolchains/luajit-2.1/bin" >> "$GITHUB_PATH"
-      - uses: libtmux/docs@1730ddb5a11490833472450d340f199a94efbda3
+      - uses: libtmux/docs@ead45ddb965f0471b080f72c60625064c63300dc
         with:
           port: lua
           prepare: |
