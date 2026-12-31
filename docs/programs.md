@@ -50,11 +50,19 @@ with `program:screen()`.
   as the last argument. `program:reference()` copies the three tmux IDs and
   exposes the launch's `cleanup_scope` while it runs.
 
-The launch is pinned to the connected tmux generation. The
-[`program-argv` and `program-owned` capabilities](../capabilities.json)
-describe the minimum daemon release and native commands. Below tmux 3.3a or
-with an unsupported daemon version, connection or launch refuses before the
-application starts.
+The launch is pinned to the connected tmux generation. Two entries of
+[`capabilities.json`](../capabilities.json) give the minimum daemon release
+and native commands:
+
+- `program-argv`: the executable starts with the literal arguments you
+  passed, and no shell reads them.
+- `program-owned`: the library waits for the exit, reports the status or
+  signal, returns a bounded amount of output, stops the program on request
+  and removes what the call created.
+
+Release `0.2.0-1` reports one entry for both, `owned-program`. The two IDs
+are in the next release. Below tmux 3.3a or with an unsupported daemon
+version, connection or launch refuses before the application starts.
 
 The tmux server and Lua host must run as the same user and see the same
 installation and local socket directory. Standalone Lua launches the
