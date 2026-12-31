@@ -148,6 +148,11 @@ verification against the old daemon.
   `false`, `output.error.code` is `output_gap` and `output.bytes` stops
   short of the end. The exit status or signal is still exact. Check
   `output.complete` before you rely on the last bytes.
+- The marker is no secret from the program: its token is in the arguments
+  of the supervisor that started it. A program that writes the marker
+  itself ends `output.bytes` there with `output.complete = true`, so do not
+  take `output.complete` as proof about a program you do not trust
+  ([issue 283](https://github.com/libtmux/libtmux-lua/issues/283)).
 - A line feed the program prints arrives as CR LF in `output.bytes`,
   because the terminal adds the carriage return. A program that changes its
   terminal settings can turn that off.
