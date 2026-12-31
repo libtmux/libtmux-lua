@@ -160,3 +160,24 @@ verification against the old daemon.
   1 MiB and accepts integers through 16 MiB. Each has a `truncated` flag.
   A byte prefix can end in the middle of UTF-8 text. Runtime byte limits
   also apply to buffered output and delivery.
+
+## Errors
+
+Each error is a `libtmux.Error` with a `code` and a `message`. The codes
+below belong to Programs. A Request can also fail with
+`deadline_exceeded`, `cancelled`, `closed` or `stale_generation`
+([cancellation and limits](runtime.md#cancellation-and-limits)).
+
+| Code | Where | Meaning |
+| --- | --- | --- |
+| `invalid_argv` | Launch | `argv` is not a list of NUL-free strings that starts with an executable. Nothing was sent. |
+| `invalid_options` | Launch, Program methods | An option is unknown or out of range, or the output command is too long for tmux. Nothing was sent. |
+| `unsupported` | Launch | tmux is below the release in `required`, the runtime or the chosen `lua` cannot host the supervisor, or `require_tree` cannot be met. |
+| `spawn_failed` | Launch | The supervisor could not start the executable. The message is the system error name, such as `ENOENT`. |
+| `program_start_failed` | Launch | The supervisor did not match the new pane, or its status or output connection ended during startup. |
+| `host_error` | Launch | The host could not create the random IDs, the private directory or its sockets. |
+| `program_unknown` | `result.error` | The supervisor's connection ended before it reported a status. `result.kind` is `unknown`. |
+| `output_gap` | `result.output.error` | The output stream ended, or 750 ms passed, without the end marker. |
+| `program_replaced` | `send_text`, `send_keys`, `screen`, `cleanup_error` | The pane closed or now runs something else. |
+| `program_closed` | `send_text`, `send_keys`, `screen` | The program ended or a stop was requested, or no final screen was saved. |
+| `cleanup_failed` | `cleanup_error` | tmux did not remove the pane within 750 ms, or the supervisor did not confirm that it stopped and reaped the program. |
