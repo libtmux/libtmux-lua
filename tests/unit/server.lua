@@ -6,7 +6,7 @@ local identity = require("libtmux._internal.identity")
 local fields = require("libtmux._internal.fields")
 local M = {}
 
-local function fixture(body, limits, expected_root_error)
+local function fixture(body, limits, expected_root_error, version)
     local driver = drivers.new()
     local rt = runtimes.new(driver, limits or { max_active = 1 })
     local state = { calls = {}, binds = 0 }
@@ -14,7 +14,7 @@ local function fixture(body, limits, expected_root_error)
         pid = "123",
         started = "456",
         socket = "/owned/socket",
-        version = "3.7c",
+        version = version or "3.7c",
     }))
     state.rows = {
         session = { { id = "$0", name = "one" } },
@@ -136,40 +136,66 @@ local function connect(rt)
     return assert(rt:connect({ binary = "/bin/tmux", socket_path = "/owned/socket" }):await())
 end
 
-function M.test_runtime_close_reports_which_program_session_may_still_exist()
+-- Stands in for the host operations and the supervisor channel of a launch,
+-- so a program request can reach the command that creates its session.
+local function program_fixture(pid, body, expected_root_error, version)
     local channel = require("libtmux._internal.program_channel")
     local original = channel.open
+    rawset(channel, "open", function(rt)
+        return {
+            token = "example",
+            fence_token = "fence",
+            status_path = "/test/status",
+            pid = pid,
+            _notify = function() end,
+            lease = assert(rt:_resource(function(done)
+                done()
+            end)),
+        }
+    end)
+    local ok, cause = pcall(fixture, function(rt, state)
+        rt._driver.uv = {
+            cwd = function()
+                return assert(os.getenv("PWD"))
+            end,
+            exepath = function()
+                return "/test/lua"
+            end,
+            new_pipe = error,
+            random = error,
+            fs_realpath = function(path, done)
+                done(nil, path)
+                return true
+            end,
+        }
+        return body(rt, state)
+    end, nil, expected_root_error, version)
+    rawset(channel, "open", original)
+    assert(ok, cause)
+end
+
+function M.test_programs_below_their_release_are_refused_before_any_command()
+    for _, method in ipairs({ "start_program", "run_program" }) do
+        program_fixture(nil, function(rt, state)
+            local server = connect(rt)
+            local program, err = server[method](server, { "/bin/true" }):await()
+            t.assertEquals(state.calls, {}, method .. " reached the daemon")
+            t.assertNil(program)
+            t.assertEquals(assert(err).code, "unsupported")
+            t.assertEquals(err.effect, "not_sent")
+            t.assertEquals(err.required, "3.3a")
+            t.assertEquals(err.version, "3.2a")
+            server:close():await()
+        end, nil, "3.2a")
+    end
+end
+
+function M.test_runtime_close_reports_which_program_session_may_still_exist()
     for _, method in ipairs({ "start_program", "run_program" }) do
         for _, connected in ipairs({ false, true }) do
             local request
             local dispatched = false
-            rawset(channel, "open", function(rt)
-                return {
-                    token = "example",
-                    fence_token = "fence",
-                    status_path = "/test/status",
-                    pid = connected and 123 or nil,
-                    _notify = function() end,
-                    lease = assert(rt:_resource(function(done)
-                        done()
-                    end)),
-                }
-            end)
-            local ok, cause = pcall(fixture, function(rt, state)
-                rt._driver.uv = {
-                    cwd = function()
-                        return assert(os.getenv("PWD"))
-                    end,
-                    exepath = function()
-                        return "/test/lua"
-                    end,
-                    new_pipe = error,
-                    random = error,
-                    fs_realpath = function(path, done)
-                        done(nil, path)
-                        return true
-                    end,
-                }
+            program_fixture(connected and 123 or nil, function(rt, state)
                 local server = connect(rt)
                 state.before = function(_, argv)
                     t.assertEquals(argv[1], "new-session")
@@ -178,9 +204,7 @@ function M.test_runtime_close_reports_which_program_session_may_still_exist()
                 end
                 request = server[method](server, { "fixture" })
                 request:await()
-            end, nil, "cancelled")
-            rawset(channel, "open", original)
-            assert(ok, cause)
+            end, "cancelled")
             t.assertTrue(dispatched)
             t.assertTrue(request:is_retired())
             local _, err = request:result()
