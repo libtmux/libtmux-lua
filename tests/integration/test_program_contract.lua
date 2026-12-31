@@ -13,6 +13,7 @@ for _, case in ipairs({
     "admission",
     "literal_argv",
     "stopping",
+    "stop_grace",
     "cancellation",
     "replacement",
     "setup_cancel",

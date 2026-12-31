@@ -110,6 +110,10 @@ local function noninteractive(server)
     local signal = must(server:run_program({ "/bin/sh", "-c", "kill -TERM $$" }):await())
     assert(explicit.kind == "exit" and explicit.exit_code == 143)
     assert(signal.kind == "signal" and signal.signal == 15)
+    -- The terminal adds the carriage return, so a program can turn it off.
+    local raw =
+        must(server:run_program({ "/bin/sh", "-c", "stty -onlcr; printf 'a\\nb\\n'" }):await())
+    assert(raw.output.bytes == "a\nb\n", raw.output.bytes)
     local bounded = must(
         server
             :run_program({ "/bin/sh", "-c", "printf '%080d\\n' 0" }, { max_output_bytes = 10 })
@@ -250,6 +254,24 @@ local function poll(check)
         end
     until uv.hrtime() >= deadline
     error("program state did not become ready", 0)
+end
+
+-- A program that ignores SIGTERM is killed, and not before the 100 ms grace.
+local function stop_grace(server)
+    local stubborn = must(server
+        :start_program({ "/bin/sh", "-c", "trap '' TERM; printf armed; IFS= read -r line" })
+        :await())
+    poll(function()
+        return must(stubborn:screen():await()).bytes:find("armed", 1, true)
+    end)
+    local asked = uv.hrtime()
+    local killed = must(stubborn:stop():await())
+    assert(killed.kind == "signal" and killed.signal == 9, tostring(killed.signal))
+    assert((uv.hrtime() - asked) / 1e6 >= 100, "SIGKILL came before the grace ended")
+    assert(killed.cleanup.pane_closed, tostring(killed.cleanup_error))
+    -- No option bounds this run, and it outlasts the 1,000 ms startup limit.
+    local slow = must(server:run_program({ "/bin/sleep", "1.2" }):await())
+    assert(slow.kind == "exit" and slow.exit_code == 0)
 end
 
 local function output_witness(server)
@@ -568,6 +590,7 @@ local cases = {
     literal_argv = literal_argv,
     long_output_command = long_output_command,
     stopping = stopping,
+    stop_grace = stop_grace,
     output_witness = output_witness,
     operator_stop = operator_stop,
     cancellation = cancellation,

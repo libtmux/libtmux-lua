@@ -45,6 +45,7 @@ with `program:screen()`.
 - `startup_timeout` defaults to 1,000 ms. With `start_program`, `timeout`
   also selects the startup limit when `startup_timeout` is omitted. With
   `run_program`, `timeout` bounds the entire run, including startup.
+  Without `timeout`, `run_program` waits for the program with no time limit.
 - `program:send_text(text)` sends literal text and
   `program:send_keys({ "Enter" })` sends named keys. Both take optional timing
   as the last argument. `program:reference()` copies the three tmux IDs and
@@ -83,8 +84,9 @@ Requests follow the [runtime's settlement and retirement
 rules](runtime.md#cancellation-and-limits).
 
 `program:stop()` requests termination and returns the same ProgramResult as
-`wait()`. Its default wait is 3,200 ms. Cancelling an owning `run_program`
-Request also requests termination. The Request can settle with
+`wait()`. The supervisor sends SIGTERM, then SIGKILL 100 ms later if the
+program is still running. The default wait is 3,200 ms. Cancelling an owning
+`run_program` Request also requests termination. The Request can settle with
 `cancelled` while cleanup proceeds. After it retires, the error can carry
 `partial.result`, `cleanup_error` and a recoverable `program` handle or
 `program_name`. A run that reaches its timeout joins the bounded cleanup
@@ -143,6 +145,9 @@ verification against the old daemon.
   `false`, `output.error.code` is `output_gap` and `output.bytes` stops
   short of the end. The exit status or signal is still exact. Check
   `output.complete` before you rely on the last bytes.
+- A line feed the program prints arrives as CR LF in `output.bytes`,
+  because the terminal adds the carriage return. A program that changes its
+  terminal settings can turn that off.
 - `screen.bytes` is the rendered viewport from `tmux_capture_pane` with
   `rows` and `columns`. It excludes scrollback and uses newline-separated
   visible rows. `screen.final` records capture after the end marker.
