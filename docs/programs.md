@@ -137,6 +137,12 @@ verification against the old daemon.
   end marker and zero dropped bytes. `dropped_bytes` counts discarded bytes
   received before the marker. An interrupted stream can report `output.error`
   with no count for the bytes it never received.
+- The end of the output can be missing. After the status arrives, the
+  library waits up to 750 ms for the end marker to come back through the
+  pipe. If it does not, or the stream breaks first, `output.complete` is
+  `false`, `output.error.code` is `output_gap` and `output.bytes` stops
+  short of the end. The exit status or signal is still exact. Check
+  `output.complete` before you rely on the last bytes.
 - `screen.bytes` is the rendered viewport from `tmux_capture_pane` with
   `rows` and `columns`. It excludes scrollback and uses newline-separated
   visible rows. `screen.final` records capture after the end marker.
