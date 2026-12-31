@@ -39,7 +39,7 @@ end
 ---@type libtmux.Capability[]
 M.capabilities = {
     {
-        id = "owned-program",
+        id = "program-owned",
         name = "Owned terminal programs",
         summary = "Start a terminal program and collect its output, status and cleanup.",
         since = "3.3a",

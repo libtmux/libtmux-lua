@@ -51,7 +51,7 @@ with `program:screen()`.
   exposes the launch's `cleanup_scope` while it runs.
 
 The launch is pinned to the connected tmux generation. The
-[`owned-program` capability](../capabilities.json) describes the minimum
+[`program-owned` capability](../capabilities.json) describes the minimum
 daemon release and native commands. Below tmux 3.3a or with an unsupported
 daemon version, connection or launch refuses before the application starts.
 

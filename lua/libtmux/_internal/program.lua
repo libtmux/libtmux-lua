@@ -680,7 +680,7 @@ local function plan_for(state, argv, options, operation)
     if state.closed then
         return nil, failure("closed", "server handle is closed", "start")
     end
-    local required = capabilities.since("owned-program")
+    local required = capabilities.since("program-owned")
     if not fields.at_least(state.version, required) then
         return nil,
             failure("unsupported", "owned programs require tmux " .. required, "start", {
