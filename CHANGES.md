@@ -7,7 +7,7 @@ Notable changes to `libtmux`.
 - `Server:capabilities()` reports owned programs as `features["program-owned"]`, the ID the libtmux ports share. It replaces the `owned-program` key, which is now absent from the report and from `capabilities.json`; read the new key. (#107)
 - `Server:capabilities()` has a new `features["program-argv"]` entry. It covers the literal argv that `Server:start_program` and `Server:run_program` take. (#107)
 - `Server:start_program` and `Server:run_program` return `invalid_options` at once, before any tmux command, when the `pipe-pane` command that carries the program's output holds `%` and is longer than 8,191 bytes. A long `package.cpath`, or a long path to Lua or to the library, makes it that long. The error gives `bytes` and `limit`. Before, tmux ran an empty command instead, and the launch waited out its startup limit and returned `deadline_exceeded`. (#107)
-- The `invalid_options` error for an unknown key names it, as in `unknown program option "colour"`. This covers the options of `Server:start_program` and `Server:run_program` and the timing table of `Program:wait`, `stop`, `screen`, `send_text` and `send_keys`. (#107)
+- The `invalid_options` error for an unknown key names it, as in `unknown program option "colour"`. This covers the options of `Server:start_program` and `Server:run_program` and the timing table of `Program:wait`, `stop`, `screen`, `send_text` and `send_keys`. Before, the messages were `unknown program option` and `unknown program timing option`. If you compare `message` with either text, check `code` for `invalid_options` instead, or match the start of the message. (#107)
 
 ## 0.2.0-1 (2026-12-28)
 
