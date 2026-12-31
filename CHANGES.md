@@ -4,6 +4,8 @@ Notable changes to `libtmux`.
 
 ## Unreleased
 
+- `Server:capabilities()` reports owned programs as `features["program-owned"]`, the ID the libtmux ports share. It replaces the `owned-program` key, which is now absent from the report and from `capabilities.json`; read the new key. `features["program-argv"]` is new and covers the literal argv that `Server:start_program` and `Server:run_program` take. (#107)
+
 ## 0.2.0-1 (2026-12-28)
 
 - `Runtime:start_server()` starts a private tmux server and returns an `OwnedServer` when you await it. Call `owned:stop():await()` to stop the daemon and remove its directory. The runtime cleans up remaining servers on return, error or cancellation. `Runtime:connect` still leaves existing servers running. (#103, #132)
