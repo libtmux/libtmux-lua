@@ -2,6 +2,11 @@ local test_case = assert(os.getenv("LIBTMUX_PROGRAM_CASE"))
 if test_case == "client_directory" then
     package.path = "./lua/?.lua;./lua/?/init.lua;" .. package.path
 end
+if test_case == "long_output_command" then
+    -- The module path is part of the pipe-pane command, so it sets that command's size.
+    local pad = assert(tonumber(os.getenv("LIBTMUX_PROGRAM_PAD")))
+    package.cpath = package.cpath .. ";/libtmux%absent/" .. ("p"):rep(pad) .. "/?.so"
+end
 local host = rawget(_G, "vim")
 local adapter = require(host and "libtmux.runtime.nvim" or "libtmux.runtime.luv")
 ---@diagnostic disable-next-line: different-requires
@@ -208,6 +213,21 @@ local function literal_argv(server)
     local single = must(server:run_program({ alone }):await())
     assert(single.kind == "exit" and single.exit_code == 0)
     assert(single.output.bytes == "alone:0\r\n", single.output.bytes)
+end
+
+-- Reports the size of a refused output command, so the suite can find the limit.
+local function long_output_command(server)
+    local result, refused = server:run_program({ "/bin/sh", "-c", "printf fits; exit 7" }):await()
+    if result then
+        assert(result.kind == "exit" and result.exit_code == 7)
+        assert(result.output.complete and result.output.bytes == "fits", result.output.bytes)
+        io.stdout:write("pipe-command: fits\n")
+    else
+        assert(refused.code == "invalid_options", tostring(refused))
+        assert(refused.effect == "not_sent" and not refused.cleanup_error)
+        assert(refused.limit == 8191)
+        io.stdout:write("pipe-command: ", refused.bytes, "\n")
+    end
 end
 
 local function stopping(server)
@@ -544,6 +564,7 @@ local cases = {
     noninteractive = noninteractive,
     admission = admission,
     literal_argv = literal_argv,
+    long_output_command = long_output_command,
     stopping = stopping,
     output_witness = output_witness,
     operator_stop = operator_stop,

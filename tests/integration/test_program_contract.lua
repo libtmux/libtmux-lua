@@ -36,6 +36,30 @@ for _, case in ipairs({
     end)
 end
 
+-- tmux runs an empty pipe-pane command when one that holds "%" expands past
+-- 8191 bytes. Only standalone Lua puts its module path in that command.
+function M.test_public_program_output_command_limit_luv()
+    local function run(pad)
+        local output
+        fixture.with(function(f)
+            local result = f:program("luv", "program_contract", {
+                LIBTMUX_PROGRAM_CASE = "long_output_command",
+                LIBTMUX_PROGRAM_PAD = tostring(pad),
+            }, { timeout = 8 })
+            output = result.stdout .. result.stderr
+            test.assertStrContains(output, "public owned program passed")
+            test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
+        end)
+        return output:match("pipe%-command: (%w+)\n")
+    end
+    local pad = 9000
+    local bytes = tonumber(run(pad))
+    test.assertNotNil(bytes, "a command past the limit was not refused")
+    local fitting = pad - (bytes - 8191)
+    test.assertEquals(run(fitting), "fits")
+    test.assertEquals(run(fitting + 1), "8192")
+end
+
 local function terminal_bytes(control, pane)
     local bytes = {}
     for line in control:output():gmatch("([^\n]+)\n") do

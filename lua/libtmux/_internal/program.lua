@@ -17,6 +17,7 @@ local STOP_MS = 3200
 local MAX_OUTPUT = 16 * 1024 * 1024
 local CAPTURE_READ_SIZE = 64 * 1024
 local MAX_SCREEN_CELLS = 1024 * 1024
+local PIPE_COMMAND_BYTES = 8191
 local format = assert(codec.format({ "session_id", "window_id", "pane_id", "pane_pid" }))
 local source = debug.getinfo(1, "S").source:sub(2)
 local supervisor = (source:gsub("program%.lua$", "program_supervisor.lua"))
@@ -300,7 +301,24 @@ local function output_command(owner)
     for _, value in ipairs(argv) do
         words[#words + 1] = shell_word(value)
     end
-    return table.concat(words, " ")
+    local text = table.concat(words, " ")
+    -- tmux expands a command holding "%" through strftime into 8192 bytes and
+    -- runs an empty command when the result does not fit.
+    local _, doubled = text:gsub("%%%%", "")
+    if doubled > 0 and #text - doubled > PIPE_COMMAND_BYTES then
+        return nil,
+            failure(
+                "invalid_options",
+                (
+                    "the pipe-pane command for program output is %d bytes and holds '%%'; "
+                    .. "tmux expands at most %d: shorten package.cpath or the Lua and "
+                    .. "library paths, or remove '%%' from them"
+                ):format(#text - doubled, PIPE_COMMAND_BYTES),
+                "start",
+                { bytes = #text - doubled, limit = PIPE_COMMAND_BYTES }
+            )
+    end
+    return text
 end
 
 local function guarded(owner, commands, limit, operation, maximum)
@@ -562,6 +580,11 @@ local function start(state, operation, plan, store, limit)
     store.owner = owner
     state.programs = state.programs or {}
     state.programs[owner] = true
+    local output
+    output, err = output_command(owner)
+    if not output then
+        return nil, err
+    end
     local options = plan.launch
     options.name = "libtmux-program-" .. peer.token
     owner.session_name = options.name
@@ -596,7 +619,7 @@ local function start(state, operation, plan, store, limit)
     local prepared_program
     prepared_program, err = guarded(owner, {
         { "set-option", "-p", "-t", owner.pane_id, "remain-on-exit", "off" },
-        { "pipe-pane", "-O", "-t", owner.pane_id, output_command(owner) },
+        { "pipe-pane", "-O", "-t", owner.pane_id, output },
         { "set-environment", "-u", "-t", owner.session_id, TOKEN },
         { "set-environment", "-u", "-t", owner.session_id, CPATH },
     }, limit, "prepare")

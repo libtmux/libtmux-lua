@@ -5,6 +5,7 @@ Notable changes to `libtmux`.
 ## Unreleased
 
 - `Server:capabilities()` reports owned programs as `features["program-owned"]`, the ID the libtmux ports share. It replaces the `owned-program` key, which is now absent from the report and from `capabilities.json`; read the new key. `features["program-argv"]` is new and covers the literal argv that `Server:start_program` and `Server:run_program` take. (#107)
+- `Server:start_program` and `Server:run_program` return `invalid_options` at once, before any tmux command, when the `pipe-pane` command that carries the program's output holds `%` and is longer than 8,191 bytes. A long `package.cpath`, or a long path to Lua or to the library, makes it that long. The error gives `bytes` and `limit`. Before, tmux ran an empty command instead, and the launch waited out its startup limit and returned `deadline_exceeded`. (#107)
 
 ## 0.2.0-1 (2026-12-28)
 
