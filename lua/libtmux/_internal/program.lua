@@ -73,6 +73,14 @@ local function copy_result(value)
     return result
 end
 
+-- A caller can use any value as a table key, so only a string is quoted.
+local function unknown(kind, key)
+    if type(key) == "string" then
+        return ("unknown %s option %q"):format(kind, key)
+    end
+    return ("unknown %s option: a %s key"):format(kind, type(key))
+end
+
 local function reject(state, err, operation)
     return state.runtime:_operation(function()
         return nil, err
@@ -86,7 +94,7 @@ local function deadline(owner, options, operation, fallback)
     end
     for key in next, options do
         if key ~= "timeout" and key ~= "deadline" then
-            return nil, failure("invalid_options", "unknown program timing option", operation)
+            return nil, failure("invalid_options", unknown("program timing", key), operation)
         end
     end
     local timeout = options.timeout
@@ -187,7 +195,7 @@ local function prepare(state, argv, options, operation)
     end
     for name in next, options do
         if not option_names[name] then
-            invalid("unknown program option")
+            invalid(unknown("program", name))
         end
     end
     if options.require_tree ~= nil and type(options.require_tree) ~= "boolean" then

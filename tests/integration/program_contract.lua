@@ -83,6 +83,8 @@ exit 23]],
     assert(not result and past and past.code == "deadline_exceeded", "ignored earlier deadline")
     local valid, nan = program:wait({ deadline = 0 / 0, timeout = 500 }):await()
     assert(not valid and nan and nan.code == "invalid_options", "accepted non-finite deadline")
+    local _, unknown = program:wait({ patience = 500 }):await()
+    assert(unknown and unknown.message == 'unknown program timing option "patience"')
     local remaining, zero =
         program:wait({ deadline = uv.hrtime() / 1e6 + 500, timeout = 0 }):await()
     assert(not remaining and zero and zero.code == "deadline_exceeded", "ignored earlier timeout")

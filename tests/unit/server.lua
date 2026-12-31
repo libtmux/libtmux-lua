@@ -190,6 +190,19 @@ function M.test_programs_below_their_release_are_refused_before_any_command()
     end
 end
 
+function M.test_program_option_errors_name_the_unknown_key()
+    program_fixture(nil, function(rt, state)
+        local server = connect(rt)
+        local _, named = server:run_program({ "/bin/true" }, { colour = true }):await()
+        t.assertEquals(assert(named).code, "invalid_options")
+        t.assertEquals(named.message, 'unknown program option "colour"')
+        local _, keyed = server:start_program({ "/bin/true" }, { [7] = true }):await()
+        t.assertEquals(assert(keyed).message, "unknown program option: a number key")
+        t.assertEquals(state.calls, {})
+        server:close():await()
+    end)
+end
+
 function M.test_runtime_close_reports_which_program_session_may_still_exist()
     for _, method in ipairs({ "start_program", "run_program" }) do
         for _, connected in ipairs({ false, true }) do
