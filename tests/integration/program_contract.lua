@@ -258,9 +258,11 @@ end
 
 -- A program that ignores SIGTERM is killed, and not before the 100 ms grace.
 local function stop_grace(server)
-    local stubborn = must(server
-        :start_program({ "/bin/sh", "-c", "trap '' TERM; printf armed; IFS= read -r line" })
-        :await())
+    local stubborn = must(
+        server
+            :start_program({ "/bin/sh", "-c", "trap '' TERM; printf armed; IFS= read -r line" })
+            :await()
+    )
     poll(function()
         return must(stubborn:screen():await()).bytes:find("armed", 1, true)
     end)
