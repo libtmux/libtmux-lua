@@ -123,6 +123,17 @@ replacement pane stays available. A cleanup failure can include a
 `program_name` to inspect on the same daemon. Confirm the ownership of a
 remaining session before removing it.
 
+tmux before 3.6 built with `libutempter` can miss a child's exit
+([compatibility](compatibility.md)). A Program's exit status, signal and
+output do not depend on that, because the supervisor reports them itself.
+One case reaches the check that the pane is gone: the launch has
+`cleanup.scope = "direct"`, a descendant that ignores SIGHUP still holds
+the terminal, and the supervisor exits while tmux removes another pane.
+The result then has `cleanup.pane_closed = false` and a `cleanup_error`,
+most often `cleanup_failed`, and the session is still listed. tmux removes
+the pane when it next collects a child process. A launch with
+`cleanup.scope = "tree"` does not have this case.
+
 ## Read the status and output
 
 The result's `kind` is `exit`, `signal` or `unknown`. An exit has

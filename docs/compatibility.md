@@ -147,6 +147,11 @@ build of tmux 3.6 reported both by the time the wait returned.
 If your program needs the exit code, read `dead_status` from a snapshot of
 the retained pane and handle `query.NULL` while the status is absent.
 
+`Server:run_program` and `Server:start_program` do not read
+`pane_dead_status`, so their exit status and output are not affected. One
+check of pane removal is: see the
+[Program guide](programs.md#wait-stop-and-recover).
+
 Checks on macOS do not run in CI, so macOS is untested. Checks run locally under
 WSL2 do not replace the Linux CI jobs. The
 [CI workflow](../.github/workflows/ci.yml) runs the Linux unit runtimes, the
