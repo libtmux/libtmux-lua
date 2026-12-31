@@ -74,6 +74,9 @@ The supervisor path stays tied to the loaded library. Standalone Lua
 resolves relative native-module templates from the runtime's starting
 directory, including when the application uses a different `cwd`.
 
+Program launches are tested on Linux only: Ubuntu 24.04 in CI and WSL2
+locally. macOS is untested ([compatibility](compatibility.md)).
+
 ## Wait, stop and recover
 
 `program:wait({ timeout = 25 })` can return `deadline_exceeded` with the
