@@ -7,6 +7,7 @@ local fields = require("libtmux._internal.fields")
 local M = {}
 
 local RAW = { "libtmux.Server:command", "libtmux.Server:batch", "libtmux.Server:group" }
+local PROGRAM = { "libtmux.Server:start_program", "libtmux.Server:run_program" }
 local REFUSAL = "libtmux.Error"
 
 -- Lua 5.1 has no table.unpack.
@@ -39,6 +40,17 @@ end
 ---@type libtmux.Capability[]
 M.capabilities = {
     {
+        id = "program-argv",
+        name = "Literal program arguments",
+        summary = "Start a program from an executable and literal arguments that no shell reads.",
+        since = fields.support_floor,
+        except = {},
+        handling = "refuse",
+        error = REFUSAL,
+        apis = PROGRAM,
+        commands = { { command = "new-session" } },
+    },
+    {
         id = "program-owned",
         name = "Owned terminal programs",
         summary = "Start a terminal program and collect its output, status and cleanup.",
@@ -46,7 +58,7 @@ M.capabilities = {
         except = {},
         handling = "refuse",
         error = REFUSAL,
-        apis = { "libtmux.Server:start_program", "libtmux.Server:run_program" },
+        apis = PROGRAM,
         commands = {
             { command = "new-session", flags = { "-e", "-F", "-P" } },
             { command = "if-shell", flags = { "-F", "-t" } },

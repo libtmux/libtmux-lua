@@ -188,6 +188,28 @@ test "$LUA_INIT" = "@/guest-config/unused-by-sh.lua"
     assert(not bad and spawn and spawn.code == "spawn_failed")
 end
 
+-- No shell stands between the caller's argv and the program, so each argument
+-- arrives as written, including one that tmux would read as a command end.
+local function literal_argv(server)
+    local argv, expected = { "/usr/bin/printf", "[%s]\\n" }, {}
+    for _, value in ipairs({ "two words", "$HOME $(printf changed)", "", "ends;", ";" }) do
+        argv[#argv + 1] = value
+        expected[#expected + 1] = "[" .. value .. "]\r\n"
+    end
+    local printed = must(server:run_program(argv):await())
+    assert(printed.kind == "exit" and printed.exit_code == 0)
+    assert(printed.output.bytes == table.concat(expected), printed.output.bytes)
+    -- tmux hands a lone argument to a shell, which would split this name.
+    local alone = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/one $word;"
+    local script = assert(io.open(alone, "w"))
+    assert(script:write("#!/bin/sh\nprintf 'alone:%s\\n' \"$#\"\n"))
+    assert(script:close())
+    assert(uv.fs_chmod(alone, 448))
+    local single = must(server:run_program({ alone }):await())
+    assert(single.kind == "exit" and single.exit_code == 0)
+    assert(single.output.bytes == "alone:0\r\n", single.output.bytes)
+end
+
 local function stopping(server)
     local action =
         must(server:start_program({ "/bin/sh", "-c", "IFS= read -r line; exit 91" }):await())
@@ -521,6 +543,7 @@ local cases = {
     interactive = interactive,
     noninteractive = noninteractive,
     admission = admission,
+    literal_argv = literal_argv,
     stopping = stopping,
     output_witness = output_witness,
     operator_stop = operator_stop,

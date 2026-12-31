@@ -11,6 +11,7 @@ for _, case in ipairs({
     "client_directory",
     "application_directory",
     "admission",
+    "literal_argv",
     "stopping",
     "cancellation",
     "replacement",

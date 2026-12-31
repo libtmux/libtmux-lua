@@ -680,13 +680,15 @@ local function plan_for(state, argv, options, operation)
     if state.closed then
         return nil, failure("closed", "server handle is closed", "start")
     end
-    local required = capabilities.since("program-owned")
-    if not fields.at_least(state.version, required) then
-        return nil,
-            failure("unsupported", "owned programs require tmux " .. required, "start", {
-                required = required,
-                version = state.version,
-            })
+    for _, id in ipairs({ "program-argv", "program-owned" }) do
+        local required = capabilities.since(id)
+        if not fields.at_least(state.version, required) then
+            return nil,
+                failure("unsupported", "owned programs require tmux " .. required, "start", {
+                    required = required,
+                    version = state.version,
+                })
+        end
     end
     local valid, plan = pcall(prepare, state, argv, options, operation)
     if not valid then

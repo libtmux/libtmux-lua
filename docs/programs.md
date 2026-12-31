@@ -51,9 +51,10 @@ with `program:screen()`.
   exposes the launch's `cleanup_scope` while it runs.
 
 The launch is pinned to the connected tmux generation. The
-[`program-owned` capability](../capabilities.json) describes the minimum
-daemon release and native commands. Below tmux 3.3a or with an unsupported
-daemon version, connection or launch refuses before the application starts.
+[`program-argv` and `program-owned` capabilities](../capabilities.json)
+describe the minimum daemon release and native commands. Below tmux 3.3a or
+with an unsupported daemon version, connection or launch refuses before the
+application starts.
 
 The tmux server and Lua host must run as the same user and see the same
 installation and local socket directory. Standalone Lua launches the
