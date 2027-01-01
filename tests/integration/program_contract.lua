@@ -564,8 +564,12 @@ local function expired_start(server)
 end
 
 -- While a child writes without a pause, the terminal always has unread bytes.
--- tmux then shows the pane as alive, and from 3.7 does not remove it.
+-- tmux then shows the pane as alive, and from 3.7 does not remove it. Without
+-- other panes that write, tmux sometimes reads all of it in time.
 local function loud_child(server)
+    for _ = 1, 3 do
+        must(server:command({ "new-window", "-d", "timeout -s KILL 8 yes busy" }):await())
+    end
     local result = must(server
         :run_program({
             "/bin/sh",
