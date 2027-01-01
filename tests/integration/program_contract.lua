@@ -806,6 +806,14 @@ local function loud_child(server)
     assert(not result.cleanup_error, tostring(result.cleanup_error))
 end
 
+local function status(result)
+    return ("%s, exit %s, signal %s"):format(
+        result.kind,
+        tostring(result.exit_code),
+        tostring(result.signal)
+    )
+end
+
 -- The supervisor shares the program's process group, so it gets these signals
 -- too. The results are those of a program that tmux starts directly.
 local function group_signal(server)
@@ -816,7 +824,7 @@ local function group_signal(server)
     )
     local result =
         must(server:run_program({ "/bin/sh", "-c", ignores }, { timeout = 5000 }):await())
-    assert(result.exit_code == 4, ("exit %s, signal %s"):format(result.exit_code, result.signal))
+    assert(result.exit_code == 4, status(result))
     assert(result.output.complete and result.cleanup.pane_closed)
     for _ = 1, 3 do
         result = must(
@@ -824,7 +832,7 @@ local function group_signal(server)
                 :run_program({ "/bin/sh", "-c", "trap 'kill 0' EXIT; exit 9" }, { timeout = 5000 })
                 :await()
         )
-        assert(result.signal == 15, ("exit %s, signal %s"):format(result.exit_code, result.signal))
+        assert(result.signal == 15, status(result))
     end
 end
 
@@ -849,7 +857,7 @@ local function lost_terminal(server)
     written:close()
     must(server:command({ "kill-pane", "-t", program:reference().pane_id }):await())
     local result = must(program:wait({ timeout = 3000 }):await())
-    assert(result.signal == 9, ("%s, signal %s"):format(result.kind, result.signal))
+    assert(result.signal == 9, status(result))
     assert(not uv.kill(pid, 0), "the program outlived its pane")
 end
 
