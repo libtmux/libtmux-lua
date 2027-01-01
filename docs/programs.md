@@ -136,11 +136,16 @@ a LuaJIT executable that can load its own `luv`.
 pinned daemon. If another client respawns the pane, input is refused and
 the library does not remove the pane. tmux closes it when the replacement
 ends, even with `remain-on-exit` on globally, because the launch turned
-that option off for the pane. A cleanup failure can include a
+that option off for the pane. There is one exception. When the other client
+turns `remain-on-exit` on again for the pane and respawns it with no
+command, tmux 3.8 and later show the pane exactly like the ended program.
+The same holds on tmux 3.8, but not on 3.8b, for a pane emptied with
+`respawn-pane -E`. The library then removes the pane and reports
+`cleanup.pane_closed = true`. A cleanup failure can include a
 `program_name` to inspect on the same daemon. Confirm the ownership of a
 remaining session before removing it.
 
-The library removes no pane but its own. If a tmux hook or another client
+The library leaves every other pane alone. If a tmux hook or another client
 adds a pane or window to the program's session, that session stays open
 after the program ends, under its `libtmux-program-` name.
 
@@ -180,6 +185,12 @@ verification against the old daemon.
   `false`, `output.error.code` is `output_gap` and `output.bytes` stops
   short of the end. The exit status or signal is still exact. Check
   `output.complete` before you rely on the last bytes.
+- If another client respawns the pane, tmux keeps sending the pane's output
+  to the library. `output.bytes` can then end with what the replacement
+  printed, and the last bytes of your program can be missing. Nothing in the
+  stream shows where one ends and the other begins. `output.complete` is
+  `false` in this case. When it is `true`, `output.bytes` holds only what
+  arrived before the supervisor's end marker.
 - The marker is no secret from the program: its token is in the arguments
   of the supervisor that started it. A program that writes the marker
   itself ends `output.bytes` there with `output.complete = true`, so do not

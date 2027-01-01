@@ -521,6 +521,7 @@ IFS= read -r hold]],
     assert(refused and (refused.code == "program_replaced" or refused.code == "program_closed"))
     local finished = must(program:stop({ timeout = 2400 }):await())
     assert(finished.kind ~= "exit" or finished.exit_code == 91)
+    assert(not finished.output.complete, "output a replacement can have printed is complete")
     assert(not finished.cleanup.pane_closed)
     assert(finished.cleanup_error)
     local capture = must(server:command({ "capture-pane", "-pt", pane_id }):await())
