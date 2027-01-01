@@ -68,7 +68,7 @@ local function child_identity(pid)
             fields[#fields + 1] = field
         end
         -- The tail starts with the state in field 3 of /proc/<pid>/stat.
-        return tonumber(fields[2]), fields[20]
+        return tonumber(fields[2]), fields[20], fields[5]
     end
 end
 
@@ -144,8 +144,16 @@ local function linux_tree(pid)
     end
 end
 
-local function relay(socket, output_token, finish)
+local function relay(socket, output_token, supervisor, finish)
     local input, peer = assert(uv.new_pipe(false)), assert(uv.new_pipe(false))
+    local _, birth = child_identity(supervisor)
+    -- A respawned pane keeps this pipe. tmux hangs up the old terminal before it
+    -- starts the replacement, so bytes read while the supervisor still has that
+    -- terminal are the program's. Without /proc, every byte passes.
+    local function replaced()
+        local _, current, terminal = child_identity(supervisor)
+        return birth ~= nil and (current ~= birth or terminal == "0")
+    end
     local function done()
         close(input)
         close(peer)
@@ -155,7 +163,7 @@ local function relay(socket, output_token, finish)
         if
             not input:read_start(function(err, bytes)
                 input:read_stop()
-                if err or not bytes then
+                if err or not bytes or replaced() then
                     done()
                     return
                 end
@@ -447,7 +455,7 @@ local function finish()
     finished = true
 end
 if mode == "output" then
-    relay(socket, id, finish)
+    relay(socket, id, assert(tonumber(arg[4])), finish)
 else
     assert(mode == "status" and arg[4], "invalid program supervisor command")
     local args = {}

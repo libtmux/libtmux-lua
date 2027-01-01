@@ -159,6 +159,10 @@ verification against the old daemon.
   `false`, `output.error.code` is `output_gap` and `output.bytes` stops
   short of the end. The exit status or signal is still exact. Check
   `output.complete` before you rely on the last bytes.
+- If another client respawns the pane, `output.bytes` holds nothing that the
+  replacement printed, and the last bytes of your program can be missing.
+  The library reads `/proc` to tell them apart. On a host without it, the
+  replacement's output can follow your program's.
 - The marker is no secret from the program: its token is in the arguments
   of the supervisor that started it. A program that writes the marker
   itself ends `output.bytes` there with `output.complete = true`, so do not

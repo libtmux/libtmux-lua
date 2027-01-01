@@ -309,6 +309,8 @@ local function output_command(owner)
     for _, value in ipairs(argv) do
         words[#words + 1] = shell_word(value)
     end
+    -- tmux fills in the supervisor's process ID.
+    words[#words + 1] = "#{pane_pid}"
     local text = table.concat(words, " ")
     -- tmux expands a command holding "%" through strftime into 8192 bytes and
     -- runs an empty command when the result does not fit.
