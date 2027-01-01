@@ -149,7 +149,9 @@ remaining session before removing it.
 The library runs `kill-pane` on its own pane in two cases: tmux kept the pane
 of an ended program, or a launch ended before its application started while
 `remain-on-exit` was on. Your `after-kill-pane` hook runs then. No time limit
-of the library stops that tmux client.
+of the library stops that tmux client. After tmux takes the request for an
+ended program, the library waits up to 500 ms more to see that the pane is
+gone.
 
 A startup limit does stop the client that waits for your `after-new-session`
 hook. tmux 3.5 to 3.7c crash, with every session, when a hook's `run-shell`

@@ -14,7 +14,7 @@ local TOKEN = "LIBTMUX_LUA_PROGRAM_TOKEN"
 local CPATH = "LIBTMUX_LUA_PROGRAM_CPATH"
 local TMUX = "LIBTMUX_LUA_PROGRAM_TMUX"
 local CLEANUP_MS = 750
-local LAST_LOOK_MS = 100
+local CONFIRM_MS = 500
 local STOP_MS = 3200
 local MAX_OUTPUT = 16 * 1024 * 1024
 local CAPTURE_READ_SIZE = 64 * 1024
@@ -459,7 +459,7 @@ local function remove_ended(owner, ended, limit)
         quoted(condition),
         owner.pane_id
     )
-    owner.server.bound
+    return owner.server.bound
         :execute({ "run-shell", "-b", (job:gsub("#", "##")) }, { deadline = limit })
         :await()
 end
@@ -493,7 +493,10 @@ local function pane_closed(owner, limit)
         -- the pane would cut what that pipe has not written yet.
         if status ~= "" and piped == "0" and not asked then
             asked = true
-            remove_ended(owner, ended, limit - LAST_LOOK_MS)
+            if remove_ended(owner, ended, limit) then
+                -- tmux has taken the request, so wait to see its effect.
+                limit = math.max(limit, runtime._driver.now() + CONFIRM_MS)
+            end
         end
         local waited
         waited, err = pause(runtime, 15):await()
@@ -513,9 +516,7 @@ local function final_result(owner)
             return peer.fenced or peer.output_ended
         end, raw_deadline):await()
     end
-    if not peer.fenced then
-        peer:_end_output("the output deadline passed or the peer closed")
-    end
+    peer:_end_output("the output deadline passed or the peer closed")
     local result = peer.result and copy(peer.result)
         or { kind = "unknown", error = peer.start_error }
     result.output = peer:output_result()
@@ -533,7 +534,6 @@ local function final_result(owner)
         -- supervisor waiting for acknowledgment.
         peer:send("A")
     end
-    peer:_end_output("the program ended")
     local removed, removal_error = pane_closed(owner, runtime._driver.now() + CLEANUP_MS)
     result.cleanup.pane_closed = removed == true
     result.cleanup_error = result.cleanup_error or removal_error
