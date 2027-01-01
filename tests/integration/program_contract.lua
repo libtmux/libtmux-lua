@@ -673,29 +673,42 @@ local function quoted_command(server)
 end
 
 -- The supervisor leaves two seconds after it reports the exit. What it has put
--- into tmux's pipe by then still belongs to the program.
+-- into tmux's pipe by then still belongs to the program. The small writes come
+-- from one process that pauses, because tmux would join them otherwise.
 local function busy_caller(server)
     local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local small = [[local uv = require("luv")
+for line = 1, 600 do
+    io.write(line, "\n")
+    io.flush()
+    uv.sleep(1)
+end
+assert(io.open(arg[1], "w")):close()
+os.exit(7)]]
     local started = {}
     for _, case in ipairs({
-        { name = "one large burst", lines = 60000, body = "seq 1 60000" },
+        {
+            name = "one large burst",
+            lines = 60000,
+            argv = { "/bin/sh", "-c", 'seq 1 60000; : > "$1"; exit 7', "sh" },
+        },
         {
             name = "many small writes",
             lines = 600,
-            body = "i=0; while [ $i -lt 600 ]; do i=$((i+1)); echo $i; sleep 0.001; done",
+            argv = { assert(os.getenv("LIBTMUX_TEST_LUA")), directory .. "/small.lua" },
         },
     }) do
         case.ended = ("%s/ended-%d"):format(directory, case.lines)
-        case.program = must(server
-            :start_program({
-                "/bin/sh",
-                "-c",
-                case.body .. '; : > "$1"; exit 7',
-                "sh",
-                case.ended,
-            })
-            :await())
+        case.argv[#case.argv + 1] = case.ended
         started[#started + 1] = case
+    end
+    local script = assert(io.open(directory .. "/small.lua", "w"))
+    assert(script:write(small))
+    assert(script:close())
+    local cpath = os.getenv("LIBTMUX_TEST_LUA_CPATH") or package.cpath
+    for _, case in ipairs(started) do
+        case.program =
+            must(server:start_program(case.argv, { environment = { LUA_CPATH = cpath } }):await())
     end
     -- Nothing here runs the event loop, so the library reads no output.
     for _, case in ipairs(started) do
