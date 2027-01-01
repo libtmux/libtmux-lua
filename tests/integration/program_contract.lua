@@ -683,7 +683,9 @@ local function socket_names(server, runtime)
                 "-d",
                 "-s",
                 "user",
-                "sleep 30",
+                "/bin/sh",
+                "-c",
+                "sleep 30; kill $PPID",
             },
             cwd = directory,
         }, function(code)
@@ -700,7 +702,7 @@ local function socket_names(server, runtime)
         if relative then
             unnamed_start(second, runtime, path)
         end
-        -- A failed check leaves this server, which ends with its "sleep 30".
+        -- After a failed check, the session's own command ends the server.
         second:command({ "kill-server" }):await()
         second:close():await()
     end
