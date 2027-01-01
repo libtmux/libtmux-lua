@@ -24,6 +24,8 @@ for _, case in ipairs({
     "busy_caller",
     "setup_cancel",
     "loud_child",
+    "group_signal",
+    "lost_terminal",
     "other_pipe",
     "printing_hook",
     "pressure",

@@ -806,6 +806,53 @@ local function loud_child(server)
     assert(not result.cleanup_error, tostring(result.cleanup_error))
 end
 
+-- The supervisor shares the program's process group, so it gets these signals
+-- too. The results are those of a program that tmux starts directly.
+local function group_signal(server)
+    local signals = "HUP QUIT TERM USR1 USR2 ALRM"
+    local ignores = ("trap '' %s; for s in %s; do kill -$s 0; done; sleep 0.3; exit 4"):format(
+        signals,
+        signals
+    )
+    local result =
+        must(server:run_program({ "/bin/sh", "-c", ignores }, { timeout = 5000 }):await())
+    assert(result.exit_code == 4, ("exit %s, signal %s"):format(result.exit_code, result.signal))
+    assert(result.output.complete and result.cleanup.pane_closed)
+    for _ = 1, 3 do
+        result = must(
+            server
+                :run_program({ "/bin/sh", "-c", "trap 'kill 0' EXIT; exit 9" }, { timeout = 5000 })
+                :await()
+        )
+        assert(result.signal == 15, ("exit %s, signal %s"):format(result.exit_code, result.signal))
+    end
+end
+
+-- The program ignores the hangup that another client causes with kill-pane.
+local function lost_terminal(server)
+    local file = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/pid"
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            'trap \'\' HUP TERM; echo $$ > "$1.new"; mv "$1.new" "$1"; '
+                .. "for i in $(seq 1 100); do sleep 0.1; done",
+            "sh",
+            file,
+        })
+        :await())
+    poll(function()
+        return uv.fs_stat(file)
+    end)
+    local written = assert(io.open(file))
+    local pid = assert(tonumber(written:read("*l")))
+    written:close()
+    must(server:command({ "kill-pane", "-t", program:reference().pane_id }):await())
+    local result = must(program:wait({ timeout = 3000 }):await())
+    assert(result.signal == 9, ("%s, signal %s"):format(result.kind, result.signal))
+    assert(not uv.kill(pid, 0), "the program outlived its pane")
+end
+
 -- Another client logs the pane with a command that starts to read late. The
 -- known exit must arrive in time, and the log must still get every line.
 local function other_pipe(server)
@@ -987,6 +1034,8 @@ local cases = {
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
+    group_signal = group_signal,
+    lost_terminal = lost_terminal,
     other_pipe = other_pipe,
     printing_hook = printing_hook,
     pressure = pressure,

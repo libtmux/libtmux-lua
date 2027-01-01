@@ -181,6 +181,23 @@ most often `cleanup_failed`, and the session is still listed. tmux removes
 the pane when it next collects a child process. A launch with
 `cleanup.scope = "tree"` does not have this case.
 
+### Signals and the terminal's foreground
+
+The program shares a process group with its supervisor, and `#{pane_pid}` is
+the supervisor's process ID. The supervisor ignores signals to the group. A
+program that runs `kill 0`, or that gets Ctrl-C or Ctrl-\, therefore ends as
+it does when tmux starts it directly. SIGKILL is the exception: sent to the
+group, it ends the supervisor too, and `result.kind` is `unknown`.
+
+Use `program:stop()` to end a program. From a shell, signal the group with
+`kill -s TERM -- -PID`, where `PID` is the value of `#{pane_pid}`. SIGTERM to
+that process alone has no effect.
+
+`timeout` moves itself to a new process group if it can. It can when the
+library starts it, but not when tmux starts it directly. The program it runs
+is then in the background of the terminal and stops when it reads input. Use
+`timeout --foreground`.
+
 ## Read the status and output
 
 The result's `kind` is `exit`, `signal` or `unknown`. An exit has
@@ -250,7 +267,7 @@ reply the library cannot read reports `invalid_result`.
 | `spawn_failed` | Launch | The supervisor could not start the executable. The message is the system error name, such as `ENOENT`. |
 | `program_start_failed` | Launch | The supervisor did not match the new pane, or its status or output connection ended during startup. |
 | `host_error` | Launch | The host could not create the random IDs, the private directory or its sockets. |
-| `program_unknown` | `result.error` | The supervisor's connection ended before it reported a status. `result.kind` is `unknown`. |
+| `program_unknown` | `result.error` | The supervisor's connection ended before it reported a status, for example after SIGKILL to the program's process group. `result.kind` is `unknown`. |
 | `output_gap` | `result.output.error` | The output stream ended, or 750 ms passed, without the end marker. |
 | `program_replaced` | `send_text`, `send_keys`, `screen`, `result.screen_error`, `cleanup_error` | The pane closed or now runs something else. |
 | `program_closed` | `send_text`, `send_keys`, `screen` | The program ended or a stop was requested, or no final screen was saved. |

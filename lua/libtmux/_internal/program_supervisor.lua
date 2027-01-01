@@ -30,19 +30,25 @@ local function token(value)
     return type(value) == "string" and #value == 32 and value:match("^[0-9a-f]+$")
 end
 
-local function ignore_script_host_interrupt()
-    if not host then
-        return
-    end
+-- A program can signal its own process group, which holds this process too.
+-- The library stops a program through the socket, so no signal but a hangup
+-- means anything here. libuv resets them all in the spawned program.
+local group_signals = { "sigint", "sigquit", "sigterm", "sigusr1", "sigusr2", "sigalrm" }
+
+-- Neovim quits by itself on some of them, also beside another handler. This
+-- is a dedicated process, so it ignores them, and the wait loop sees a hangup.
+local function ignore_signals()
     local ok, ffi = pcall(require, "ffi")
     if ok then
         ffi.cdef([[
             typedef void (*libtmux_signal_handler)(int);
             libtmux_signal_handler signal(int, libtmux_signal_handler);
         ]])
-        -- Neovim's own SIGINT watcher can terminate a -l script. This is a
-        -- dedicated peer process. libuv resets signals in the spawned child.
-        assert(ffi.cast("intptr_t", ffi.C.signal(2, ffi.cast("libtmux_signal_handler", 1))) ~= -1)
+        for _, name in ipairs({ "sighup", unpack(group_signals) }) do
+            local number = uv.constants[name:upper()]
+            local previous = ffi.C.signal(number, ffi.cast("libtmux_signal_handler", 1))
+            assert(ffi.cast("intptr_t", previous) ~= -1)
+        end
     end
 end
 
@@ -299,8 +305,11 @@ local function supervise(socket, fence, executable, args, finish)
         end
     end
 
+    -- tmux took the terminal away. It still is one if the program sent SIGHUP.
     local function hangup()
-        if phase == "abandoned" then
+        if uv.guess_handle(1) == "tty" then
+            return
+        elseif phase == "permission" or phase == "abandoned" then
             done()
         else
             stop()
@@ -465,17 +474,20 @@ local function supervise(socket, fence, executable, args, finish)
         end
     end
 
-    for name, callback in pairs({
-        sigint = function() end,
-        sigpipe = function() end,
-        sighup = hangup,
-        sigterm = stop,
-    }) do
+    local function watch(name, callback)
         local signal = assert(uv.new_signal())
         signals[#signals + 1] = signal
         assert(signal:start(name, callback))
     end
-    ignore_script_host_interrupt()
+    watch("sigpipe", function() end)
+    if host then
+        ignore_signals()
+    else
+        watch("sighup", hangup)
+        for _, name in ipairs(group_signals) do
+            watch(name, function() end)
+        end
+    end
     clock:start(start_budget, 0, abandon)
     assert(peer:connect(socket, function(err)
         if err or not peer:read_start(command) then
@@ -484,11 +496,12 @@ local function supervise(socket, fence, executable, args, finish)
             send(("hello %s %d %s\n"):format(identity, pid, reap and "tree" or "direct"))
         end
     end))
+    return hangup
 end
 
 local mode, socket, id = arg[1], arg[2], arg[3]
 assert(socket and token(id), "invalid program supervisor endpoint")
-local finished = false
+local finished, hangup = false, nil
 local function finish()
     finished = true
 end
@@ -500,11 +513,14 @@ else
     for index = 5, #arg do
         args[#args + 1] = arg[index]
     end
-    supervise(socket, id, arg[4], args, finish)
+    hangup = supervise(socket, id, arg[4], args, finish)
 end
 if host then
     while not finished do
         host.wait(1000, function()
+            if hangup then
+                hangup()
+            end
             return finished
         end, 10, true)
     end
