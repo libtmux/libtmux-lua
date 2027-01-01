@@ -53,7 +53,7 @@ with `program:screen()`.
   `run_program`, `timeout` bounds the entire run, including startup.
   Without `timeout`, `run_program` waits for the program with no time limit.
 - A launch that reaches its startup limit stops there, and the Request
-  settles after the cleanup: up to 750 ms later while the library checks
+  settles after the cleanup: up to 1.25 s later while the library checks
   that tmux removed the pane, or up to 2 seconds later if the program had
   already been told to start. If tmux never named the pane, there is
   nothing to check, and the error has `cleanup_error.code =
@@ -148,10 +148,10 @@ remaining session before removing it.
 
 The library runs `kill-pane` on its own pane in two cases: tmux kept the pane
 of an ended program, or a launch ended before its application started while
-`remain-on-exit` was on. Your `after-kill-pane` hook runs then. No time limit
-of the library stops that tmux client. After tmux takes the request for an
-ended program, the library waits up to 500 ms more to see that the pane is
-gone.
+`remain-on-exit` was on. Your `after-kill-pane` hook runs then. That tmux
+client runs on its own: no time limit, cancellation or end of your process
+stops it. The library waits up to 750 ms for the pane to go, and up to 500 ms
+more after it has asked tmux to remove the pane.
 
 A startup limit does stop the client that waits for your `after-new-session`
 hook. tmux 3.5 to 3.7c crash, with every session, when a hook's `run-shell`
@@ -272,4 +272,4 @@ reply the library cannot read reports `invalid_result`.
 | `output_gap` | `result.output.error` | The output stream ended, or 750 ms passed, without the end marker. |
 | `program_replaced` | `send_text`, `send_keys`, `screen`, `result.screen_error`, `cleanup_error` | The pane closed or now runs something else. |
 | `program_closed` | `send_text`, `send_keys`, `screen` | The program ended or a stop was requested, or no final screen was saved. |
-| `cleanup_failed` | `cleanup_error` | tmux did not remove the pane within 750 ms or never named the pane of a failed launch, or the supervisor did not confirm that it stopped and reaped the program. |
+| `cleanup_failed` | `cleanup_error` | tmux did not remove the pane in time or never named the pane of a failed launch, or the supervisor did not confirm that it stopped and reaped the program. |
