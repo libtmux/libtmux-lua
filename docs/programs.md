@@ -39,6 +39,11 @@ with `program:screen()`.
   to the launched application's inherited terminal environment.
   The launcher receives its own configuration. The internal names
   `LIBTMUX_LUA_PROGRAM_TOKEN` and `LIBTMUX_LUA_PROGRAM_CPATH` are reserved.
+  Names must match `[A-Za-z_][A-Za-z0-9_]*`. Variables that tmux passes to
+  the pane arrive whatever their names are. When the library runs in Neovim,
+  the program also inherits the supervisor's `VIMRUNTIME` and
+  `NVIM_LOG_FILE`, unless tmux passes its own. Set `VIMRUNTIME` in
+  `environment` if the program is another Neovim release.
 - `width` and `height` default to 80 by 24. The requested area may contain
   up to 1,048,576 terminal cells. The argv and environment limits are the
   same as for [session creation](creation.md#errors-and-limits).
@@ -118,10 +123,16 @@ On Linux, a PUC Lua application can request tree cleanup by passing
 a LuaJIT executable that can load its own `luv`.
 
 `cleanup.pane_closed` confirms that the original pane disappeared from the
-pinned daemon. On external replacement, input is refused and the
-replacement pane stays available. A cleanup failure can include a
+pinned daemon. If another client respawns the pane, input is refused and
+the library does not remove the pane. tmux closes it when the replacement
+ends, even with `remain-on-exit` on globally, because the launch turned
+that option off for the pane. A cleanup failure can include a
 `program_name` to inspect on the same daemon. Confirm the ownership of a
 remaining session before removing it.
+
+The library removes no pane but its own. If a tmux hook or another client
+adds a pane or window to the program's session, that session stays open
+after the program ends, under its `libtmux-program-` name.
 
 tmux before 3.6 built with `libutempter` can miss a child's exit
 ([compatibility](compatibility.md)). A Program's exit status, signal and
