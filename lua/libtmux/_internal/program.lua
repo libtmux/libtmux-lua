@@ -651,6 +651,7 @@ local function start(state, operation, plan, store, limit)
     if not prepared_program then
         return nil, err
     end
+    owner.prepared = true
     local ready
     ready, err = peer:wait_until(function()
         return state.closed
@@ -770,10 +771,45 @@ local function recoverable(err, owner)
     return err
 end
 
+-- Until "prepare" turns it off, the pane follows the user's remain-on-exit. With
+-- that on, tmux keeps the pane after its supervisor exits.
+local function release_pane(owner, expired)
+    local runtime, bound = owner.server.runtime, owner.server.bound
+    local limit = runtime._driver.now() + CLEANUP_MS
+    local id, pid
+    while true do
+        local listed = bound
+            :execute(
+                { "list-panes", "-a", "-f", own_pane(owner), "-F", "#{pane_id} #{pane_pid}" },
+                {
+                    deadline = limit,
+                    max_output_bytes = 4096,
+                }
+            )
+            :await()
+        id, pid = (listed and listed.stdout or ""):match("^(%%%d+) (%d*)\n")
+        if id then
+            break
+        end
+        -- tmux can still run the command of a client that the deadline stopped.
+        if not expired or runtime._driver.now() >= limit or not pause(runtime, 15):await() then
+            return
+        end
+    end
+    owner.pane_id, owner.pid = id, owner.pid or pid
+    local release = ("set-option -p -t %s remain-on-exit off"):format(id)
+    bound
+        :execute({ "if-shell", "-F", "-t", id, own_pane(owner), release }, { deadline = limit })
+        :await()
+end
+
 local function failed_start(owner, err)
     local runtime = owner.server.runtime
     local _, transport_error = owner.channel.lease:close():await()
     local removal_error
+    if not owner.prepared and (owner.pane_id or err.effect ~= "not_sent") then
+        release_pane(owner, not owner.pane_id and err.code == "deadline_exceeded")
+    end
     if owner.pane_id then
         local _
         _, removal_error = pane_closed(owner, runtime._driver.now() + CLEANUP_MS)

@@ -16,6 +16,7 @@ for _, case in ipairs({
     "stop_grace",
     "cancellation",
     "replacement",
+    "expired_start",
     "setup_cancel",
     "loud_child",
     "pressure",

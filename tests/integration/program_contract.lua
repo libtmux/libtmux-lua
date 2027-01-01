@@ -535,6 +535,34 @@ IFS= read -r hold]],
     must(server:command({ "kill-pane", "-t", pane_id }):await())
 end
 
+-- The hook holds the new-session reply past the startup limit, so the launch
+-- ends before it turns off remain-on-exit for its pane.
+local function expired_start(server)
+    must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
+    must(server
+        :command({
+            "set-hook",
+            "-g",
+            "after-new-session",
+            "split-window -d 'sleep 5'; run-shell 'sleep 1'",
+        })
+        :await())
+    local program, expired = server
+        :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 600 })
+        :await()
+    assert(not program and expired and expired.code == "deadline_exceeded", tostring(expired))
+    assert(not expired.cleanup_error, tostring(expired.cleanup_error))
+    local listed = must(
+        server
+            :command({ "list-panes", "-a", "-F", "#{session_name} #{pane_start_command}" })
+            :await()
+    ).stdout
+    assert(not listed:find("program_supervisor", 1, true), listed)
+    local session = listed:match("libtmux%-program%-%x+")
+    assert(session, "the launch removed a pane that the hook made: " .. listed)
+    must(server:command({ "kill-session", "-t", session }):await())
+end
+
 -- While a child writes without a pause, the terminal always has unread bytes.
 -- tmux then shows the pane as alive, and from 3.7 does not remove it.
 local function loud_child(server)
@@ -619,6 +647,7 @@ local cases = {
     operator_stop = operator_stop,
     cancellation = cancellation,
     replacement = replacement,
+    expired_start = expired_start,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
     pressure = pressure,

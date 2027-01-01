@@ -10,6 +10,7 @@ Notable changes to `libtmux`.
 - The `invalid_options` error for an unknown key names it, as in `unknown program option "colour"`. This covers the options of `Server:start_program` and `Server:run_program` and the timing table of `Program:wait`, `stop`, `screen`, `send_text` and `send_keys`. Before, the messages were `unknown program option` and `unknown program timing option`. If you compare `message` with either text, check `code` for `invalid_options` instead, or match the start of the message. (#107)
 - `output.bytes` of a program result no longer holds what another client's process printed after `respawn-pane` in the program's pane. Before, that output followed the program's own. `output.complete` is `false` in this case, as before. (#107)
 - A program result under standalone Lua reports `cleanup.pane_closed = true` on tmux 3.7 and later when a background child of the program writes without a pause. Before, tmux kept the pane until the child stopped, and the result had `cleanup_failed` or `deadline_exceeded` in `cleanup_error`. The exit status was right. (#107)
+- A launch that ends at its startup limit removes its pane when the tmux option `remain-on-exit` is on for every pane. Before, tmux kept the pane and its `libtmux-program-` session, and the error named the session in `program_name`. (#107)
 
 ## 0.2.0-1 (2026-12-28)
 
