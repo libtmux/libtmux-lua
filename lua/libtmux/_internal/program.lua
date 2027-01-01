@@ -331,16 +331,17 @@ local function output_command(owner)
     return text
 end
 
+-- No other pane has this launch's fence in its command.
+local function own_pane(owner)
+    return "#{m:*" .. owner.channel.fence_token .. "*,#{pane_start_command}}"
+end
+
 local function guarded(owner, commands, limit, operation, maximum)
     local source_text, err = command.prepare_program({ commands = commands }, true)
     if not source_text then
         return nil, err
     end
-    local condition = "#{&&:#{==:#{pane_pid},"
-        .. owner.pid
-        .. "},#{m:*"
-        .. owner.channel.fence_token
-        .. "*,#{pane_start_command}}}"
+    local condition = "#{&&:#{==:#{pane_pid}," .. owner.pid .. "}," .. own_pane(owner) .. "}"
     local missing = "libtmux-program-missing-" .. owner.channel.token
     local result
     result, err = owner.server.bound
@@ -416,9 +417,11 @@ end
 local function pane_closed(owner, limit)
     local state = owner.server
     local runtime = state.runtime
+    local ended = "#{pane_dead_status}#{pane_dead_signal}"
+    local identity = "#{pane_id} #{pane_pid} " .. ended
     while runtime._driver.now() < limit do
         local probe, err = state.bound
-            :execute({ "display-message", "-pt", owner.pane_id, "#{pane_id} #{pane_pid}" }, {
+            :execute({ "display-message", "-pt", owner.pane_id, identity }, {
                 deadline = limit,
                 max_output_bytes = 128,
             })
@@ -426,12 +429,24 @@ local function pane_closed(owner, limit)
         if not probe then
             return nil, err
         end
-        if probe.stdout == " \n" then
+        if probe.stdout == "  \n" then
             return true
         end
-        local pane_id, pid = probe.stdout:match("^(%%%d+) (%d*)\n$")
+        local pane_id, pid, status = probe.stdout:match("^(%%%d+) (%d*) (%S*)\n$")
         if pane_id ~= owner.pane_id or (pid ~= "" and pid ~= owner.pid) then
             return nil, failure("program_replaced", "the program's pane identity changed", "close")
+        end
+        -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
+        -- the program writes to the terminal without a pause.
+        if status ~= "" then
+            local condition = "#{&&:" .. own_pane(owner) .. ",#{!=:" .. ended .. ",}}"
+            local kill = "kill-pane -t " .. owner.pane_id
+            state.bound
+                :execute(
+                    { "if-shell", "-F", "-t", owner.pane_id, condition, kill },
+                    { deadline = limit }
+                )
+                :await()
         end
         local waited
         waited, err = pause(runtime, 15):await()

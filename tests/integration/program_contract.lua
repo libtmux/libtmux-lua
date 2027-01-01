@@ -535,6 +535,21 @@ IFS= read -r hold]],
     must(server:command({ "kill-pane", "-t", pane_id }):await())
 end
 
+-- While a child writes without a pause, the terminal always has unread bytes.
+-- tmux then shows the pane as alive, and from 3.7 does not remove it.
+local function loud_child(server)
+    local result = must(server
+        :run_program({
+            "/bin/sh",
+            "-c",
+            "timeout -s KILL 8 yes bg & sleep 0.3; exit 7",
+        }, { timeout = 5000 })
+        :await())
+    assert(result.kind == "exit" and result.exit_code == 7)
+    assert(result.cleanup.pane_closed, tostring(result.cleanup_error))
+    assert(not result.cleanup_error, tostring(result.cleanup_error))
+end
+
 local function pressure(server)
     local program = must(server
         :start_program({
@@ -605,6 +620,7 @@ local cases = {
     cancellation = cancellation,
     replacement = replacement,
     setup_cancel = setup_cancel,
+    loud_child = loud_child,
     pressure = pressure,
     closing = closing,
     tree_requirement = tree_requirement,
