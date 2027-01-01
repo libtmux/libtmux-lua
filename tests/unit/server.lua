@@ -38,6 +38,9 @@ local function fixture(body, limits, expected_root_error, version)
     function bound._checked_evidence()
         return identity.evidence(generation)
     end
+    function bound._binary()
+        return "/bin/tmux"
+    end
     function bound.close()
         state.closed = true
         identity.invalidate(generation)
