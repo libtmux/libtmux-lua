@@ -17,6 +17,7 @@ for _, case in ipairs({
     "cancellation",
     "replacement",
     "expired_start",
+    "busy_caller",
     "setup_cancel",
     "loud_child",
     "pressure",
@@ -32,7 +33,7 @@ for _, case in ipairs({
                 LIBTMUX_PROGRAM_CASE = case,
                 LIBTMUX_PROGRAM_TEST_CWD = repo.root,
                 LIBTMUX_PROGRAM_TEST_DIR = assert(f.path),
-            }, { timeout = 8 })
+            }, { timeout = case == "busy_caller" and 20 or 8 })
             test.assertStrContains(result.stdout .. result.stderr, "public owned program passed")
             test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
         end)

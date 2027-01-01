@@ -556,6 +556,56 @@ local function expired_start(server)
     must(server:command({ "kill-session", "-t", session }):await())
 end
 
+-- The supervisor leaves two seconds after it reports the exit. What it has put
+-- into tmux's pipe by then still belongs to the program.
+local function busy_caller(server)
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local started = {}
+    for _, case in ipairs({
+        { name = "one large burst", lines = 60000, body = "seq 1 60000" },
+        {
+            name = "many small writes",
+            lines = 600,
+            body = "i=0; while [ $i -lt 600 ]; do i=$((i+1)); echo $i; sleep 0.001; done",
+        },
+    }) do
+        case.ended = ("%s/ended-%d"):format(directory, case.lines)
+        case.program = must(server
+            :start_program({
+                "/bin/sh",
+                "-c",
+                case.body .. '; : > "$1"; exit 7',
+                "sh",
+                case.ended,
+            })
+            :await())
+        started[#started + 1] = case
+    end
+    -- Nothing here runs the event loop, so the library reads no output.
+    for _, case in ipairs(started) do
+        while not uv.fs_stat(case.ended) do
+            uv.sleep(5)
+        end
+    end
+    uv.sleep(2500)
+    for _, case in ipairs(started) do
+        local result = must(case.program:wait({ timeout = 5000 }):await())
+        local expected = {}
+        for line = 1, case.lines do
+            expected[line] = line .. "\r\n"
+        end
+        assert(result.kind == "exit" and result.exit_code == 7)
+        assert(
+            result.output.complete and result.output.bytes == table.concat(expected),
+            ("%s: %d bytes, complete=%s"):format(
+                case.name,
+                #result.output.bytes,
+                tostring(result.output.complete)
+            )
+        )
+    end
+end
+
 -- While a child writes without a pause, the terminal always has unread bytes.
 -- tmux then shows the pane as alive, and from 3.7 does not remove it. Without
 -- other panes that write, tmux sometimes reads all of it in time.
@@ -645,6 +695,7 @@ local cases = {
     cancellation = cancellation,
     replacement = replacement,
     expired_start = expired_start,
+    busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
     pressure = pressure,
