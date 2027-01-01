@@ -162,6 +162,7 @@ local function admission(server)
         [[test "$PWD" = "$1" && test "$2" = "$PROGRAM_LITERAL" &&
 test -z "$3" && test "$#" -eq 3 &&
 test -z "${LIBTMUX_LUA_PROGRAM_TOKEN+x}" && test -z "${LIBTMUX_LUA_PROGRAM_CPATH+x}" &&
+test -z "${LIBTMUX_LUA_PROGRAM_TMUX+x}" &&
 test -n "$TMUX" && test -n "$TMUX_PANE" && test -n "$TERM" &&
 test "${PROGRAM_EMPTY+x}" = x && test -z "$PROGRAM_EMPTY" &&
 test "${#PROGRAM_LARGE}" -eq 65536 && test "${#PROGRAM_AUX}" -eq 16384 &&
@@ -562,6 +563,57 @@ local function expired_start(server)
     end
 end
 
+-- Nothing tells the library which pane these starts made: tmux answers the first
+-- only after its limit, and the second loses its Server handle.
+local function unnamed_start(server, runtime)
+    must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
+    local function show(format)
+        return must(server:command({ "display-message", "-p", format }):await()).stdout
+    end
+    local function count()
+        return show("#{next_session_id}")
+    end
+    local function removed(before)
+        poll(function()
+            return count() ~= before
+        end)
+        poll(function()
+            return not running_pane(server)
+        end)
+    end
+
+    local daemon = tonumber(show("#{pid}"))
+    local before = count()
+    local asked = uv.hrtime()
+    assert(uv.kill(daemon, "sigstop"))
+    local program, expired = server
+        :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 500 })
+        :await()
+    local took = (uv.hrtime() - asked) / 1e6
+    assert(uv.kill(daemon, "sigcont"))
+    assert(not program and expired and expired.code == "deadline_exceeded", tostring(expired))
+    assert(expired.cleanup_error and expired.program_name)
+    assert(took < 1200, ("a start with a limit of 500 ms took %.0f ms"):format(took))
+    removed(before)
+
+    must(server:command({ "set-hook", "-g", "after-new-session", "run-shell 'sleep 1'" }):await())
+    local other = must(runtime
+        :connect({
+            binary = assert(os.getenv("TMUX_BIN")),
+            socket_path = assert(os.getenv("TMUX_SOCKET")),
+        })
+        :await())
+    before = count()
+    local start = other:start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 5000 })
+    poll(function()
+        return running_pane(server)
+    end)
+    other:close():await()
+    local _, closed = start:await()
+    assert(closed and closed.program_name, tostring(closed))
+    removed(before)
+end
+
 -- A user's pane can hold the supervisor's whole command in its own command.
 local function quoted_command(server)
     local tmux = ("%s -S %s "):format(
@@ -758,6 +810,7 @@ local cases = {
     cancellation = cancellation,
     replacement = replacement,
     expired_start = expired_start,
+    unnamed_start = unnamed_start,
     quoted_command = quoted_command,
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
@@ -774,7 +827,7 @@ local function work(runtime)
             socket_path = assert(os.getenv("TMUX_SOCKET")),
         })
         :await())
-    assert(cases[test_case])(server)
+    assert(cases[test_case])(server, runtime)
     must(server:close():await())
     return "public owned program passed"
 end

@@ -38,7 +38,8 @@ with `program:screen()`.
 - `cwd` must be an absolute directory. `environment` adds literal strings
   to the launched application's inherited terminal environment.
   The launcher receives its own configuration. The internal names
-  `LIBTMUX_LUA_PROGRAM_TOKEN` and `LIBTMUX_LUA_PROGRAM_CPATH` are reserved.
+  `LIBTMUX_LUA_PROGRAM_TOKEN`, `LIBTMUX_LUA_PROGRAM_CPATH` and
+  `LIBTMUX_LUA_PROGRAM_TMUX` are reserved.
   Names must match `[A-Za-z_][A-Za-z0-9_]*`. Variables that tmux passes to
   the pane arrive whatever their names are. When the library runs in Neovim,
   the program also inherits the supervisor's `VIMRUNTIME` and
@@ -109,7 +110,10 @@ before returning `deadline_exceeded`.
 If the runtime closes while `start_program` or `run_program` is starting
 an application, check the Request's error after it retires.
 `cleanup_error` and `program_name` identify a tmux session whose removal
-the runtime could not confirm. The session may already have closed.
+the runtime could not confirm. The session may already have closed. If the
+application never started, its supervisor removes its own pane, also with
+`remain-on-exit` on, and the session closes once tmux answers. The pane can
+stay if tmux does not answer the supervisor within 750 ms.
 
 Closing a Server handle stops its Programs. The runtime also owns the
 native supervisor connection and closes it at scope exit. The supervisor

@@ -12,6 +12,7 @@ local programs = setmetatable({}, { __mode = "kv" })
 
 local TOKEN = "LIBTMUX_LUA_PROGRAM_TOKEN"
 local CPATH = "LIBTMUX_LUA_PROGRAM_CPATH"
+local TMUX = "LIBTMUX_LUA_PROGRAM_TMUX"
 local CLEANUP_MS = 750
 local STOP_MS = 3200
 local MAX_OUTPUT = 16 * 1024 * 1024
@@ -249,7 +250,12 @@ local function prepare(state, argv, options, operation)
         invalid("program dimensions cannot exceed 1048576 cells")
     end
     local environment = default(options.environment, {})
-    if not plain(environment) or environment[TOKEN] ~= nil or environment[CPATH] ~= nil then
+    if
+        not plain(environment)
+        or environment[TOKEN] ~= nil
+        or environment[CPATH] ~= nil
+        or environment[TMUX] ~= nil
+    then
         invalid("program environment uses a reserved name or is not a plain table")
     end
     local embedded = rawget(_G, "vim") ~= nil
@@ -261,6 +267,7 @@ local function prepare(state, argv, options, operation)
         script = supervisor,
         nvim = embedded and options.lua == nil,
         explicit_lua = options.lua ~= nil,
+        tmux = state.bound:_binary(),
         cpath = not embedded and options.lua == nil and driver.module_cpath or nil,
         startup = startup,
         timeout = timeout,
@@ -282,6 +289,7 @@ local function prepare(state, argv, options, operation)
     validation.environment = copy(environment)
     validation.environment[TOKEN] = ("x"):rep(32)
     validation.environment[CPATH] = plan.cpath
+    validation.environment[TMUX] = plan.tmux
     -- Keep the original environment and argv admission limits.
     local prepared = domain.prepare(state.runtime, "session", nil, validation, format)
     local entries = {}
@@ -639,7 +647,7 @@ local function start(state, operation, plan, store, limit)
     for _, value in ipairs(plan.argv) do
         options.argv[#options.argv + 1] = value
     end
-    options.environment = { [TOKEN] = peer.token, [CPATH] = plan.cpath }
+    options.environment = { [TOKEN] = peer.token, [CPATH] = plan.cpath, [TMUX] = plan.tmux }
     options.process = { deadline = limit }
     local prepared = domain.prepare(runtime, "session", nil, options, format)
     operation:_set_effect("unknown")
@@ -661,6 +669,7 @@ local function start(state, operation, plan, store, limit)
         { "pipe-pane", "-O", "-t", owner.pane_id, output },
         { "set-environment", "-u", "-t", owner.session_id, TOKEN },
         { "set-environment", "-u", "-t", owner.session_id, CPATH },
+        { "set-environment", "-u", "-t", owner.session_id, TMUX },
     }, limit, "prepare")
     if not prepared_program then
         return nil, err

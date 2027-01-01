@@ -458,6 +458,11 @@ function Bound:_checked_evidence()
     return self:evidence()
 end
 
+-- A program's supervisor runs the same executable from its own pane.
+function Bound:_binary()
+    return assert(bindings[self], "invalid endpoint").endpoint.binary
+end
+
 function Bound:close()
     local state = assert(bindings[self], "invalid endpoint")
     invalidate(state, "endpoint closed", "endpoint_closed")

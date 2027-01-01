@@ -12,6 +12,7 @@ if cpath then
     assert(uv.os_unsetenv(cpath_env))
 end
 local identity_env = "LIBTMUX_LUA_PROGRAM_TOKEN"
+local tmux_env = "LIBTMUX_LUA_PROGRAM_TMUX"
 local grant_header_bytes = 8
 local max_environment_bytes = 1024 * 1024
 local start_budget = 2000
@@ -208,7 +209,9 @@ local function spawn_environment(payload)
         local entry = payload:sub(cursor, separator - 1)
         local name, value = entry:match("^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
         count = count + 1
-        if not name or #name > 256 or count > 128 or name == identity_env or name == cpath_env then
+        if not name or #name > 256 or count > 128 then
+            return false
+        elseif name == identity_env or name == cpath_env or name == tmux_env then
             return false
         end
         overlay[name] = value
@@ -228,6 +231,8 @@ local function supervise(socket, fence, executable, args, finish)
         return
     end
     assert(uv.os_unsetenv(identity_env))
+    local tmux = os.getenv(tmux_env)
+    uv.os_unsetenv(tmux_env)
     local pid = uv.os_getpid()
     local reap = linux_tree(pid)
     local peer = assert(uv.new_pipe(false))
@@ -247,8 +252,46 @@ local function supervise(socket, fence, executable, args, finish)
         finish()
     end
 
+    -- The program never started. With remain-on-exit on, tmux would keep this
+    -- pane, and the library may not know its ID. tmux removes it only while it
+    -- still runs this process.
+    local function abandon()
+        phase = "abandoned"
+        local pane = os.getenv("TMUX_PANE")
+        local server = (os.getenv("TMUX") or ""):match("^(.+),%d+,%d+$")
+        local client
+        client = tmux
+            and pane
+            and server
+            and uv.spawn(tmux, {
+                args = {
+                    "-S",
+                    server,
+                    "if-shell",
+                    "-F",
+                    "-t",
+                    pane,
+                    ("#{==:#{pane_pid},%d}"):format(pid),
+                    "kill-pane -t " .. pane,
+                },
+                detached = true,
+            }, function()
+                close(client)
+                done()
+            end)
+        if not client then
+            done()
+            return
+        end
+        clock:start(reap_budget, 0, function()
+            client:kill("sigkill")
+        end)
+    end
+
     local function stop()
-        if phase == "permission" or phase == "receipt" then
+        if phase == "permission" then
+            abandon()
+        elseif phase == "receipt" then
             done()
         elseif child and not stopping then
             stopping = true
@@ -430,7 +473,7 @@ local function supervise(socket, fence, executable, args, finish)
         assert(signal:start(name, callback))
     end
     ignore_script_host_interrupt()
-    clock:start(start_budget, 0, done)
+    clock:start(start_budget, 0, abandon)
     assert(peer:connect(socket, function(err)
         if err or not peer:read_start(command) then
             disconnected()
