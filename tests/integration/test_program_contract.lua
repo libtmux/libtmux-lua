@@ -19,6 +19,7 @@ for _, case in ipairs({
     "replacement",
     "expired_start",
     "unnamed_start",
+    "kept_pane",
     "respawned_start",
     "quoted_command",
     "busy_caller",

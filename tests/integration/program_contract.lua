@@ -645,6 +645,25 @@ local function unnamed_start(server, runtime)
     removed(before)
 end
 
+-- Another client asks tmux to keep the pane, so only the library removes it.
+local function kept_pane(server)
+    local program = must(
+        server
+            :start_program(
+                { "/bin/sh", "-c", "IFS= read -r go; exit 7" },
+                { startup_timeout = 5000 }
+            )
+            :await()
+    )
+    local pane_id = program:reference().pane_id
+    must(server:command({ "set-option", "-p", "-t", pane_id, "remain-on-exit", "on" }):await())
+    must(program:send_keys({ "Enter" }):await())
+    local result = must(program:wait({ timeout = 5000 }):await())
+    assert(result.exit_code == 7 and result.output.complete)
+    assert(result.cleanup.pane_closed, tostring(result.cleanup_error))
+    assert(not running_pane(server), "the program's pane stayed")
+end
+
 -- Another client takes the pane over while the launch waits behind a slow hook.
 -- The supervisor that it ended must leave the new process alone.
 local function respawned_start(server)
@@ -1037,6 +1056,7 @@ local cases = {
     replacement = replacement,
     expired_start = expired_start,
     unnamed_start = unnamed_start,
+    kept_pane = kept_pane,
     respawned_start = respawned_start,
     quoted_command = quoted_command,
     busy_caller = busy_caller,

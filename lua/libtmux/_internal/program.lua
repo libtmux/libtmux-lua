@@ -449,10 +449,10 @@ end
 -- server runs the client of this kill-pane and nothing here stops it. tmux would
 -- show any output or failure of the job in a user's pane.
 local function remove_ended(owner, ended, limit)
-    local condition = ("#{&&:%s,#{&&:#{!=:#{pane_pipe},1},#{!=:%s,}}}"):format(
-        own_command(owner),
-        ended
-    )
+    local condition = ("#{&&:%s,#{!=:%s,}}"):format(own_command(owner), ended)
+    if owner.pipe_replaced then
+        condition = "#{&&:#{!=:#{pane_pipe},1}," .. condition .. "}"
+    end
     local job = ("%s if-shell -F -t %s %s 'kill-pane -t %s' >/dev/null 2>&1 || :"):format(
         quoted(owner.plan.tmux),
         owner.pane_id,
@@ -488,10 +488,10 @@ local function pane_closed(owner, limit)
             return nil, failure("program_replaced", "the program's pane identity changed", "close")
         end
         -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
-        -- the program writes to the terminal without a pause. The library has
-        -- closed its own pipe, so one that is left is another client's. Removing
-        -- the pane would cut what that pipe has not written yet.
-        if status ~= "" and piped == "0" and not asked then
+        -- the program writes to the terminal without a pause. Removing the pane
+        -- would cut what another client's pipe has not written yet. Before 3.8
+        -- the library's own pipe can still be listed after it was closed.
+        if status ~= "" and not asked and (piped == "0" or not owner.pipe_replaced) then
             asked = true
             if remove_ended(owner, ended, limit) then
                 -- tmux has taken the request, so wait to see its effect.
@@ -516,6 +516,7 @@ local function final_result(owner)
             return peer.fenced or peer.output_ended
         end, raw_deadline):await()
     end
+    owner.pipe_replaced = peer.output_ended
     peer:_end_output("the output deadline passed or the peer closed")
     local result = peer.result and copy(peer.result)
         or { kind = "unknown", error = peer.start_error }
@@ -813,6 +814,7 @@ end
 
 local function failed_start(owner, err)
     local runtime = owner.server.runtime
+    owner.pipe_replaced = owner.channel.output_ended
     local _, transport_error = owner.channel.lease:close():await()
     local removal_error
     if owner.pane_id then
