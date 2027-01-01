@@ -156,6 +156,14 @@ hook. tmux 3.5 to 3.7c crash, with every session, when a hook's `run-shell`
 prints or fails after its client was stopped. On those releases, let hooks
 that can outlast your limits print nothing and exit 0.
 
+tmux gives each pane one pipe, and the library uses it for the output. If
+another client starts its own `pipe-pane` on the program's pane, it takes that
+pipe over and `output.complete` is `false`. The library does not remove the
+pane while that pipe is open, because this would cut the other client's log.
+The result still has the exact status. If the pipe's command reads slowly, it
+arrives with `cleanup.pane_closed = false` and a `cleanup_error`, and tmux
+removes the pane once the command has read everything.
+
 The library leaves every other pane alone. If a tmux hook or another client
 adds a pane or window to the program's session, that session stays open
 after the program ends, under its `libtmux-program-` name.

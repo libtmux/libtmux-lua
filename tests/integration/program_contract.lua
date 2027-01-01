@@ -806,6 +806,53 @@ local function loud_child(server)
     assert(not result.cleanup_error, tostring(result.cleanup_error))
 end
 
+-- Another client logs the pane with a command that starts to read late. The
+-- known exit must arrive in time, and the log must still get every line.
+local function other_pipe(server)
+    local lines = {}
+    for line = 1, 100000 do
+        lines[line] = line .. "\r\n"
+    end
+    local expected = table.concat(lines)
+    local log = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/log"
+    local program = must(server
+        :start_program({
+            "/bin/sh",
+            "-c",
+            "stty -echo; echo ready; IFS= read -r go; seq 1 100000; exit 7",
+        })
+        :await())
+    poll(function()
+        return must(program:screen():await()).bytes:find("ready", 1, true)
+    end)
+    local pipe = "sleep 2; exec cat > " .. shell_word(log)
+    must(server:command({ "pipe-pane", "-t", program:reference().pane_id, pipe }):await())
+    must(program:send_keys({ "Enter" }):await())
+    local result = must(program:wait({ timeout = 5000 }):await())
+    assert(result.kind == "exit" and result.exit_code == 7)
+    assert(not result.output.complete)
+    assert(not result.cleanup.pane_closed, "the library removed a pane that another client logs")
+    assert(result.cleanup_error)
+    local size
+    for _ = 1, 300 do
+        must(server:command({ "display-message", "-p", "waiting" }):await())
+        size = (uv.fs_stat(log) or { size = 0 }).size
+        if size >= #expected and not running_pane(server) then
+            break
+        end
+        uv.sleep(20)
+    end
+    assert(not running_pane(server), "tmux did not remove the pane after the log was written")
+    local written = assert(io.open(log, "rb"))
+    local bytes = written:read("*a")
+    written:close()
+    -- The library's end marker follows what the program printed.
+    assert(
+        bytes:sub(1, #expected) == expected,
+        ("the log has %d of %d bytes"):format(size, #expected)
+    )
+end
+
 -- tmux 3.5 to 3.7 crash when a hook prints for a client that has been stopped.
 -- A kill-pane client waits for this hook longer than the library waits for the
 -- pane, so stopping that client would end the user's server.
@@ -940,6 +987,7 @@ local cases = {
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
+    other_pipe = other_pipe,
     printing_hook = printing_hook,
     pressure = pressure,
     closing = closing,

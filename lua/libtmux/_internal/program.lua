@@ -449,7 +449,10 @@ end
 -- server runs the client of this kill-pane and nothing here stops it. tmux would
 -- show any output or failure of the job in a user's pane.
 local function remove_ended(owner, ended, limit)
-    local condition = "#{&&:" .. own_command(owner) .. ",#{!=:" .. ended .. ",}}"
+    local condition = ("#{&&:%s,#{&&:#{!=:#{pane_pipe},1},#{!=:%s,}}}"):format(
+        own_command(owner),
+        ended
+    )
     local job = ("%s if-shell -F -t %s %s 'kill-pane -t %s' >/dev/null 2>&1 || :"):format(
         quoted(owner.plan.tmux),
         owner.pane_id,
@@ -465,7 +468,7 @@ local function pane_closed(owner, limit)
     local state = owner.server
     local runtime = state.runtime
     local ended = "#{pane_dead_status}#{pane_dead_signal}"
-    local identity = "#{pane_id} #{pane_pid} " .. ended
+    local identity = "#{pane_id} #{pane_pid} #{pane_pipe} " .. ended
     local asked = false
     while runtime._driver.now() < limit do
         local probe, err = state.bound
@@ -477,16 +480,18 @@ local function pane_closed(owner, limit)
         if not probe then
             return nil, err
         end
-        if probe.stdout == "  \n" then
+        if probe.stdout == "   \n" then
             return true
         end
-        local pane_id, pid, status = probe.stdout:match("^(%%%d+) (%d*) (%S*)\n$")
+        local pane_id, pid, piped, status = probe.stdout:match("^(%%%d+) (%d*) ([01]) (%S*)\n$")
         if pane_id ~= owner.pane_id or (pid ~= "" and pid ~= owner.pid) then
             return nil, failure("program_replaced", "the program's pane identity changed", "close")
         end
         -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
-        -- the program writes to the terminal without a pause.
-        if status ~= "" and not asked then
+        -- the program writes to the terminal without a pause. The library has
+        -- closed its own pipe, so one that is left is another client's. Removing
+        -- the pane would cut what that pipe has not written yet.
+        if status ~= "" and piped == "0" and not asked then
             asked = true
             remove_ended(owner, ended, limit - LAST_LOOK_MS)
         end
@@ -528,6 +533,7 @@ local function final_result(owner)
         -- supervisor waiting for acknowledgment.
         peer:send("A")
     end
+    peer:_end_output("the program ended")
     local removed, removal_error = pane_closed(owner, runtime._driver.now() + CLEANUP_MS)
     result.cleanup.pane_closed = removed == true
     result.cleanup_error = result.cleanup_error or removal_error
