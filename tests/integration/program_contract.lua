@@ -705,7 +705,8 @@ local function busy_caller(server)
     end
     uv.sleep(2500)
     for _, case in ipairs(started) do
-        local result = must(case.program:wait({ timeout = 5000 }):await())
+        -- Under Neovim a limit would count the time this caller was blocked.
+        local result = must(case.program:wait():await())
         local expected = {}
         for line = 1, case.lines do
             expected[line] = line .. "\r\n"
