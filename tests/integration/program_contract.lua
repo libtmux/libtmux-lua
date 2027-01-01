@@ -877,6 +877,43 @@ local function status(result)
     )
 end
 
+-- Another client's hook respawns the pane while the library reads the screen.
+local function swapped_screen(server)
+    local events = { "after-display-message", "after-capture-pane" }
+    for _, live in ipairs({ true, false }) do
+        local program = must(server
+            :start_program({
+                "/bin/sh",
+                "-c",
+                "head -c 150000 /dev/zero | tr '\\0' x; IFS= read -r go; exit 7",
+            }, { max_output_bytes = 10 })
+            :await())
+        local pane_id = program:reference().pane_id
+        -- Also read a screen that is far over the limit.
+        must(server:command({ "resize-window", "-t", pane_id, "-x", "400", "-y", "400" }):await())
+        poll(function()
+            local screen = must(program:screen():await())
+            return screen.truncated and screen.rows == 400 and screen.bytes == ("x"):rep(10)
+        end)
+        for _, event in ipairs(events) do
+            local swap = ("respawn-pane -k -t %s 'exec sleep 60'"):format(pane_id)
+            must(server:command({ "set-hook", "-g", event, swap }):await())
+        end
+        if not live then
+            must(program:send_keys({ "Enter" }):await())
+            local result = must(program:wait({ timeout = 5000 }):await())
+            assert(result.exit_code == 7 and not result.cleanup.pane_closed, status(result))
+            assert(not result.screen, "the result has another program's screen")
+        end
+        local screen, err = program:screen():await()
+        assert(not screen and err.code == "program_replaced", tostring(err))
+        for _, event in ipairs(events) do
+            must(server:command({ "set-hook", "-gu", event }):await())
+        end
+        must(server:command({ "kill-pane", "-t", pane_id }):await())
+    end
+end
+
 -- The supervisor shares the program's process group, so it gets these signals
 -- too. The results are those of a program that tmux starts directly.
 local function group_signal(server)
@@ -1112,6 +1149,7 @@ local cases = {
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
+    swapped_screen = swapped_screen,
     group_signal = group_signal,
     lost_terminal = lost_terminal,
     other_pipe = other_pipe,

@@ -373,31 +373,30 @@ local function identify(owner, output)
     end
 end
 
-local function guarded(owner, commands, limit, operation, maximum)
+local function guarded(owner, commands, limit, operation, maximum, before)
     local source_text, err = command.prepare_program({ commands = commands }, true)
     if not source_text then
         return nil, err
     end
     local condition = "#{&&:#{==:#{pane_pid}," .. owner.pid .. "}," .. own_command(owner) .. "}"
     local missing = "libtmux-program-missing-" .. owner.channel.token
+    local group = { before }
+    group[#group + 1] = {
+        "if-shell",
+        "-F",
+        "-t",
+        owner.pane_id,
+        condition,
+        source_text,
+        "display-message -p " .. missing,
+    }
     local result
-    result, err = owner.server.bound
-        :group({
-            {
-                "if-shell",
-                "-F",
-                "-t",
-                owner.pane_id,
-                condition,
-                source_text,
-                "display-message -p " .. missing,
-            },
-        }, { deadline = limit, max_output_bytes = maximum })
-        :await()
+    result, err =
+        owner.server.bound:group(group, { deadline = limit, max_output_bytes = maximum }):await()
     if not result then
         return nil, err
     end
-    if result.stdout == missing .. "\n" or result.stderr:find("can't find pane", 1, true) then
+    if result.stdout:find(missing, 1, true) or result.stderr:find("can't find pane", 1, true) then
         return nil, failure("program_replaced", "the program's pane changed or closed", operation)
     elseif result.exit_code ~= 0 then
         return nil,
@@ -409,20 +408,28 @@ local function guarded(owner, commands, limit, operation, maximum)
     return result
 end
 
+-- A hook can run between two tmux commands and respawn the pane, so the check
+-- follows the capture. A capture over the limit ends before the check.
 local function screen(owner, limit)
-    local pane_id = owner.pane_id
-    local result, err = guarded(owner, {
-        { "display-message", "-pt", pane_id, "#{pane_height}:#{pane_width}" },
-        { "capture-pane", "-pt", pane_id },
-    }, limit, "capture", owner.plan.limit + CAPTURE_READ_SIZE)
-    local truncated = false
-    if not result and err and err.code == "output_limit" then
-        result, truncated = err.partial, true
+    local pane_id, token = owner.pane_id, owner.channel.token
+    local size = { "display-message", "-pt", pane_id, token .. ":#{pane_height}:#{pane_width}" }
+    local result, err = guarded(
+        owner,
+        { size },
+        limit,
+        "capture",
+        owner.plan.limit + CAPTURE_READ_SIZE,
+        { "capture-pane", "-pt", pane_id }
+    )
+    local cut = err and err.code == "output_limit" and err.partial and err.partial.stdout
+    if cut then
+        result, err = guarded(owner, { size }, limit, "capture")
     end
-    if not result or type(result.stdout) ~= "string" then
+    if not result then
         return nil, err
     end
-    local rows, columns, content = result.stdout:match("^(%d+):(%d+)\n(.*)$")
+    local content, rows, columns = result.stdout:match("^(.*)" .. token .. ":(%d+):(%d+)\n")
+    content = content and cut or content
     if not content then
         return nil, failure("invalid_result", "tmux returned no screen dimensions", "capture")
     end
@@ -432,7 +439,7 @@ local function screen(owner, limit)
         rows = tonumber(rows),
         columns = tonumber(columns),
         source = "tmux_capture_pane",
-        truncated = truncated or #bytes < #content,
+        truncated = #bytes < #content,
     }
 end
 

@@ -26,6 +26,7 @@ for _, case in ipairs({
     "busy_caller",
     "setup_cancel",
     "loud_child",
+    "swapped_screen",
     "group_signal",
     "lost_terminal",
     "other_pipe",
