@@ -2,6 +2,7 @@ local t = require("luaunit")
 local runtimes = require("libtmux._internal.runtime")
 local drivers = require("tests.support.runtime_driver")
 local endpoints = require("libtmux._internal.endpoint")
+local errors = require("libtmux._internal.error")
 local identity = require("libtmux._internal.identity")
 local fields = require("libtmux._internal.fields")
 local M = {}
@@ -59,6 +60,9 @@ local function fixture(body, limits, expected_root_error, version)
         return rt:_operation(function(_, operation)
             if state.before then
                 state.before(#state.calls, argv)
+            end
+            if state.reply then
+                return state.reply(argv)
             end
             if state.read_error then
                 assert(operation:_retain(64))
@@ -233,6 +237,52 @@ function M.test_runtime_close_reports_which_program_session_may_still_exist()
             t.assertEquals(err.program_name, "libtmux-program-example")
         end
     end
+end
+
+-- On a busy machine each look takes long. The ones after the request must not
+-- meet the limit that the first one almost used up.
+function M.test_a_requested_pane_removal_gets_time_of_its_own()
+    local asked, looks = nil, 0
+    program_fixture(123, function(rt, state)
+        local server = connect(rt)
+        local driver = rt._driver
+        function state.detach(argv)
+            asked = driver.time
+            t.assertEquals(argv[#argv], "kill-pane -t %7")
+            return true
+        end
+        function state.reply(argv)
+            if argv[1] == "new-session" then
+                driver.timer = function(delay, fn)
+                    driver.time = driver.time + delay
+                    driver.defer(fn)
+                    return function() end
+                end
+                local ids =
+                    { session_id = "$7", window_id = "@7", pane_id = "%7", pane_pid = "123" }
+                local row = argv[#argv]
+                for index, word in ipairs(argv) do
+                    row = word == "-F" and argv[index + 1] or row
+                end
+                row = row:gsub("#{q:([a-z_]+)}", ids):gsub("#{n:[a-z_]+}", "9")
+                return nil,
+                    errors.new("deadline_exceeded", "the launch took too long", {
+                        effect = "unknown",
+                        partial = { stdout = row .. "\n" },
+                    })
+            end
+            t.assertEquals(argv[1], "display-message")
+            looks = looks + 1
+            driver.time = driver.time + (looks == 1 and 600 or 300)
+            return { stdout = looks < 3 and "%7 123 0 0\n" or "   \n", stderr = "" }
+        end
+        local program, err = server:start_program({ "/bin/true" }):await()
+        t.assertNil(program)
+        t.assertEquals(assert(err).code, "deadline_exceeded")
+        t.assertNil(err.cleanup_error, tostring(err.cleanup_error))
+        server:close():await()
+    end)
+    t.assertEquals({ asked, looks }, { 600, 3 })
 end
 
 function M.test_public_batch_can_register_its_only_completion_slot()
