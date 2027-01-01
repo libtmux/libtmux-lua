@@ -11,6 +11,7 @@ Notable changes to `libtmux`.
 - A program result under standalone Lua reports `cleanup.pane_closed = true` on tmux 3.7 and later when a background child of the program writes without a pause. Before, tmux kept the pane until the child stopped, and the result had `cleanup_failed` or `deadline_exceeded` in `cleanup_error`. The exit status was right. (#107)
 - A launch that ends before its application starts removes its pane when the tmux option `remain-on-exit` is on for every pane, also when the startup limit passes or the Server handle closes while a tmux hook still runs. Before, tmux kept the pane and its `libtmux-program-` session, and the error named the session in `program_name`. (#107)
 - `Server:start_program` and `Server:run_program` check that tmux removed the pane when a tmux hook holds the launch past its startup limit. `deadline_exceeded` then arrives up to 750 ms after the limit, without a `cleanup_error` if the pane is gone. Before, it arrived at the limit and always had `cleanup_failed`. (#107)
+- The `environment` option of `Server:start_program` and `Server:run_program` takes 128 entries, as session creation does. Before, the launcher's own variables counted too, and standalone Lua refused more than 126. (#107)
 - The `environment` option refuses `LIBTMUX_LUA_PROGRAM_TMUX` with `invalid_options`. The launcher uses that name now. (#107)
 
 ## 0.2.0-1 (2026-12-28)

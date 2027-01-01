@@ -287,9 +287,6 @@ local function prepare(state, argv, options, operation)
     local validation = copy(plan.launch)
     validation.argv = proxy
     validation.environment = copy(environment)
-    validation.environment[TOKEN] = ("x"):rep(32)
-    validation.environment[CPATH] = plan.cpath
-    validation.environment[TMUX] = plan.tmux
     -- Keep the original environment and argv admission limits.
     local prepared = domain.prepare(state.runtime, "session", nil, validation, format)
     local entries = {}

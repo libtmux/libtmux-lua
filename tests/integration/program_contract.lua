@@ -205,6 +205,21 @@ test "$LUA_INIT" = "@/guest-config/unused-by-sh.lua"
             :await()
         assert(reserved and reserved.code == "invalid_options", name .. " is not reserved")
     end
+    local entries = {}
+    for index = 1, 128 do
+        entries["PROGRAM_ENTRY_" .. index] = tostring(index)
+    end
+    local full = must(server
+        :run_program({
+            "/bin/sh",
+            "-c",
+            'test "$PROGRAM_ENTRY_1$PROGRAM_ENTRY_128" = 1128',
+        }, { environment = entries })
+        :await())
+    assert(full.kind == "exit" and full.exit_code == 0)
+    entries.PROGRAM_ENTRY_129 = "129"
+    local _, many = server:run_program({ "/bin/true" }, { environment = entries }):await()
+    assert(many and many.code == "invalid_options")
     local waiting = must(server:start_program({ "/bin/sh", "-c", "IFS= read -r line" }):await())
     local private = must(
         server:command({ "show-environment", "-t", waiting:reference().session_id }):await()
