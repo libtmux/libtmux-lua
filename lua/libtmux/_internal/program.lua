@@ -14,6 +14,7 @@ local TOKEN = "LIBTMUX_LUA_PROGRAM_TOKEN"
 local CPATH = "LIBTMUX_LUA_PROGRAM_CPATH"
 local TMUX = "LIBTMUX_LUA_PROGRAM_TMUX"
 local CLEANUP_MS = 750
+local LAST_LOOK_MS = 100
 local STOP_MS = 3200
 local MAX_OUTPUT = 16 * 1024 * 1024
 local CAPTURE_READ_SIZE = 64 * 1024
@@ -298,10 +299,13 @@ local function prepare(state, argv, options, operation)
     return plan
 end
 
+local function quoted(value)
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
 -- pipe-pane expands tmux formats and strftime before its shell sees the command.
 local function shell_word(value)
-    value = value:gsub("#", "##"):gsub("%%", "%%%%")
-    return "'" .. value:gsub("'", "'\\''") .. "'"
+    return quoted((value:gsub("#", "##"):gsub("%%", "%%%%")))
 end
 
 local function output_command(owner)
@@ -441,11 +445,28 @@ local function pause(runtime, milliseconds)
     })
 end
 
+-- tmux 3.5 to 3.7 crash when a hook prints for a stopped client, so the tmux
+-- server runs the client of this kill-pane and nothing here stops it. tmux would
+-- show any output or failure of the job in a user's pane.
+local function remove_ended(owner, ended, limit)
+    local condition = "#{&&:" .. own_command(owner) .. ",#{!=:" .. ended .. ",}}"
+    local job = ("%s if-shell -F -t %s %s 'kill-pane -t %s' >/dev/null 2>&1 || :"):format(
+        quoted(owner.plan.tmux),
+        owner.pane_id,
+        quoted(condition),
+        owner.pane_id
+    )
+    owner.server.bound
+        :execute({ "run-shell", "-b", (job:gsub("#", "##")) }, { deadline = limit })
+        :await()
+end
+
 local function pane_closed(owner, limit)
     local state = owner.server
     local runtime = state.runtime
     local ended = "#{pane_dead_status}#{pane_dead_signal}"
     local identity = "#{pane_id} #{pane_pid} " .. ended
+    local asked = false
     while runtime._driver.now() < limit do
         local probe, err = state.bound
             :execute({ "display-message", "-pt", owner.pane_id, identity }, {
@@ -465,15 +486,9 @@ local function pane_closed(owner, limit)
         end
         -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
         -- the program writes to the terminal without a pause.
-        if status ~= "" then
-            local condition = "#{&&:" .. own_command(owner) .. ",#{!=:" .. ended .. ",}}"
-            local kill = "kill-pane -t " .. owner.pane_id
-            state.bound
-                :execute(
-                    { "if-shell", "-F", "-t", owner.pane_id, condition, kill },
-                    { deadline = limit }
-                )
-                :await()
+        if status ~= "" and not asked then
+            asked = true
+            remove_ended(owner, ended, limit - LAST_LOOK_MS)
         end
         local waited
         waited, err = pause(runtime, 15):await()

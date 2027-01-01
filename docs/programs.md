@@ -112,8 +112,9 @@ an application, check the Request's error after it retires.
 `cleanup_error` and `program_name` identify a tmux session whose removal
 the runtime could not confirm. The session may already have closed. If the
 application never started, its supervisor removes its own pane, also with
-`remain-on-exit` on, and the session closes once tmux answers. The pane can
-stay if tmux does not answer the supervisor within 750 ms.
+`remain-on-exit` on, and the session closes once tmux answers. On tmux 3.8
+and later, the pane can stay if tmux does not answer the supervisor within
+750 ms.
 
 Closing a Server handle stops its Programs. The runtime also owns the
 native supervisor connection and closes it at scope exit. The supervisor
@@ -144,6 +145,16 @@ The same holds on tmux 3.8, but not on 3.8b, for a pane emptied with
 `cleanup.pane_closed = true`. A cleanup failure can include a
 `program_name` to inspect on the same daemon. Confirm the ownership of a
 remaining session before removing it.
+
+The library runs `kill-pane` on its own pane in two cases: tmux kept the pane
+of an ended program, or a launch ended before its application started while
+`remain-on-exit` was on. Your `after-kill-pane` hook runs then. No time limit
+of the library stops that tmux client.
+
+A startup limit does stop the client that waits for your `after-new-session`
+hook. tmux 3.5 to 3.7c crash, with every session, when a hook's `run-shell`
+prints or fails after its client was stopped. On those releases, let hooks
+that can outlast your limits print nothing and exit 0.
 
 The library leaves every other pane alone. If a tmux hook or another client
 adds a pane or window to the program's session, that session stays open

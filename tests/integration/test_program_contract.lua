@@ -4,6 +4,7 @@ local files = require("support.files")
 local fixture = require("tests.support.fixture")
 local repo = require("support.repo")
 local M = {}
+local slow = { busy_caller = true, printing_hook = true }
 
 for _, case in ipairs({
     "interactive",
@@ -23,6 +24,7 @@ for _, case in ipairs({
     "busy_caller",
     "setup_cancel",
     "loud_child",
+    "printing_hook",
     "pressure",
     "closing",
     "tree_requirement",
@@ -36,7 +38,9 @@ for _, case in ipairs({
                 LIBTMUX_PROGRAM_CASE = case,
                 LIBTMUX_PROGRAM_TEST_CWD = repo.root,
                 LIBTMUX_PROGRAM_TEST_DIR = assert(f.path),
-            }, { timeout = case == "busy_caller" and 20 or 8 })
+            }, {
+                timeout = slow[case] and 20 or 8,
+            })
             test.assertStrContains(result.stdout .. result.stderr, "public owned program passed")
             test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
         end)

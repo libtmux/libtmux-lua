@@ -806,6 +806,64 @@ local function loud_child(server)
     assert(not result.cleanup_error, tostring(result.cleanup_error))
 end
 
+-- tmux 3.5 to 3.7 crash when a hook prints for a client that has been stopped.
+-- A kill-pane client waits for this hook longer than the library waits for the
+-- pane, so stopping that client would end the user's server.
+local function printing_hook(server)
+    local function show(format)
+        return must(server:command({ "display-message", "-p", format }):await()).stdout
+    end
+    local daemon = show("#{pid}")
+    must(server:command({ "new-session", "-d", "-s", "second", "sleep 30" }):await())
+    local ran = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/hook-ran"
+    local hook = "run-shell " .. shell_word(": > " .. shell_word(ran) .. "; sleep 1; echo saved")
+    must(server:command({ "set-hook", "-g", "after-kill-pane", hook }):await())
+    -- A silent hook holds each launch between its pane and its program.
+    must(server:command({ "set-hook", "-g", "after-new-session", "run-shell 'sleep 1'" }):await())
+    for _, remain in ipairs({ "off", "on" }) do
+        must(server:command({ "set-option", "-g", "remain-on-exit", remain }):await())
+        local cancelled = server:start_program({ "/bin/sh", "-c", "exit 91" })
+        poll(function()
+            return running_pane(server)
+        end)
+        assert(cancelled:cancel())
+        cancelled:await()
+        local _, expired = server
+            :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 500 })
+            :await()
+        assert(expired and expired.code == "deadline_exceeded", tostring(expired))
+        poll(function()
+            return not running_pane(server)
+        end)
+        -- Without the option tmux removes an ended pane itself.
+        assert((uv.fs_stat(ran) ~= nil) == (remain == "on"), "remain-on-exit " .. remain)
+    end
+    must(server:command({ "set-hook", "-gu", "after-new-session" }):await())
+    for _ = 1, 3 do
+        must(
+            server
+                :command({ "new-window", "-d", "-t", "second:", "timeout -s KILL 8 yes busy" })
+                :await()
+        )
+    end
+    local loud = must(server
+        :run_program({ "/bin/sh", "-c", "timeout -s KILL 8 yes bg & sleep 0.3; exit 7" }, {
+            startup_timeout = 5000,
+        })
+        :await())
+    assert(loud.kind == "exit" and loud.exit_code == 7)
+    assert(loud.cleanup.pane_closed, tostring(loud.cleanup_error))
+    uv.sleep(1500)
+    assert(show("#{pid}") == daemon, "the user's tmux server was replaced")
+    must(server:command({ "kill-session", "-t", "second" }):await())
+    local listed = must(
+        server
+            :command({ "list-panes", "-a", "-F", "#{session_name} #{pane_start_command}" })
+            :await()
+    ).stdout
+    assert(not listed:find("libtmux-program", 1, true), listed)
+end
+
 local function pressure(server)
     local program = must(server
         :start_program({
@@ -882,6 +940,7 @@ local cases = {
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,
+    printing_hook = printing_hook,
     pressure = pressure,
     closing = closing,
     tree_requirement = tree_requirement,

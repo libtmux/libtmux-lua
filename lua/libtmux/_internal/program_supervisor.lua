@@ -238,7 +238,7 @@ local function supervise(socket, fence, executable, args, finish)
     local peer = assert(uv.new_pipe(false))
     local clock = assert(uv.new_timer())
     local signals = {}
-    local child, terminal
+    local child, terminal, remover
     local phase, lost, stopping = "permission", false, false
 
     local function done()
@@ -246,21 +246,21 @@ local function supervise(socket, fence, executable, args, finish)
         close(peer)
         close(clock)
         close(terminal)
+        close(remover)
         for _, signal in ipairs(signals) do
             close(signal)
         end
         finish()
     end
 
-    -- The program never started. With remain-on-exit on, tmux would keep this
-    -- pane, and the library may not know its ID. tmux removes it only while it
-    -- still runs this process.
+    -- The program never started, and the library may not know this pane. tmux
+    -- removes it only while it still runs this process. Nothing stops the client,
+    -- because tmux 3.5 to 3.7 crash when a hook prints for a stopped client.
     local function abandon()
         phase = "abandoned"
         local pane = os.getenv("TMUX_PANE")
         local server = (os.getenv("TMUX") or ""):match("^(.+),%d+,%d+$")
-        local client
-        client = tmux
+        remover = tmux
             and pane
             and server
             and uv.spawn(tmux, {
@@ -271,21 +271,16 @@ local function supervise(socket, fence, executable, args, finish)
                     "-F",
                     "-t",
                     pane,
-                    ("#{==:#{pane_pid},%d}"):format(pid),
+                    ("#{&&:#{!=:#{remain-on-exit},off},#{==:#{pane_pid},%d}}"):format(pid),
                     "kill-pane -t " .. pane,
                 },
                 detached = true,
-            }, function()
-                close(client)
-                done()
-            end)
-        if not client then
+            }, done)
+        if remover then
+            clock:start(reap_budget, 0, done)
+        else
             done()
-            return
         end
-        clock:start(reap_budget, 0, function()
-            client:kill("sigkill")
-        end)
     end
 
     local function stop()
@@ -301,6 +296,14 @@ local function supervise(socket, fence, executable, args, finish)
                     child:kill("sigkill")
                 end
             end)
+        end
+    end
+
+    local function hangup()
+        if phase == "abandoned" then
+            done()
+        else
+            stop()
         end
     end
 
@@ -465,7 +468,7 @@ local function supervise(socket, fence, executable, args, finish)
     for name, callback in pairs({
         sigint = function() end,
         sigpipe = function() end,
-        sighup = stop,
+        sighup = hangup,
         sigterm = stop,
     }) do
         local signal = assert(uv.new_signal())
