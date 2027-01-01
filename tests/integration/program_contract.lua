@@ -529,9 +529,9 @@ IFS= read -r hold]],
 end
 
 -- The hook holds the new-session reply past the startup limit, so the launch
--- ends before it turns off remain-on-exit for its pane.
+-- ends before it turns off remain-on-exit for its pane. The hook's own pane
+-- must stay, and the caller must not wait for the whole cleanup limit.
 local function expired_start(server)
-    must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
     must(server
         :command({
             "set-hook",
@@ -540,20 +540,83 @@ local function expired_start(server)
             "split-window -d 'sleep 5'; run-shell 'sleep 1'",
         })
         :await())
-    local program, expired = server
-        :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 600 })
-        :await()
-    assert(not program and expired and expired.code == "deadline_exceeded", tostring(expired))
-    assert(not expired.cleanup_error, tostring(expired.cleanup_error))
-    local listed = must(
-        server
-            :command({ "list-panes", "-a", "-F", "#{session_name} #{pane_start_command}" })
+    for _, remain in ipairs({ "off", "on" }) do
+        must(server:command({ "set-option", "-g", "remain-on-exit", remain }):await())
+        local asked = uv.hrtime()
+        local program, expired = server
+            :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 500 })
             :await()
-    ).stdout
-    assert(not listed:find("program_supervisor", 1, true), listed)
-    local session = listed:match("libtmux%-program%-%x+")
-    assert(session, "the launch removed a pane that the hook made: " .. listed)
-    must(server:command({ "kill-session", "-t", session }):await())
+        local took = (uv.hrtime() - asked) / 1e6
+        assert(not program and expired and expired.code == "deadline_exceeded", tostring(expired))
+        assert(took < 1200, ("a start with a limit of 500 ms took %.0f ms"):format(took))
+        assert(not expired.cleanup_error, tostring(expired.cleanup_error))
+        local listed = must(
+            server
+                :command({ "list-panes", "-a", "-F", "#{session_name} #{pane_start_command}" })
+                :await()
+        ).stdout
+        assert(not listed:find("program_supervisor", 1, true), listed)
+        local session = listed:match("libtmux%-program%-%x+")
+        assert(session, "the launch removed a pane that the hook made: " .. listed)
+        must(server:command({ "kill-session", "-t", session }):await())
+    end
+end
+
+-- A user's pane can hold the supervisor's whole command in its own command.
+local function quoted_command(server)
+    local tmux = ("%s -S %s "):format(
+        shell_word(assert(os.getenv("TMUX_BIN"))),
+        shell_word(assert(os.getenv("TMUX_SOCKET")))
+    )
+    must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
+    local function audit()
+        return must(server
+            :command({
+                "list-panes",
+                "-a",
+                "-f",
+                "#{==:#{window_name},audit}",
+                "-F",
+                "#{pane_dead} #{remain-on-exit}",
+            })
+            :await()).stdout
+    end
+    for _, case in ipairs({
+        { rest = "; sleep 5", state = "0 on\n" },
+        { rest = "", state = "1 on\n" },
+    }) do
+        local open = tmux
+            .. 'new-window -d -t fixture: -n audit ": #{q:pane_start_command}'
+            .. case.rest
+            .. '"; sleep 1'
+        local hook = "run-shell " .. shell_word(open)
+        must(server:command({ "set-hook", "-g", "after-new-session", hook }):await())
+        local program, expired = server
+            :start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 500 })
+            :await()
+        assert(not program and expired and expired.code == "deadline_exceeded", tostring(expired))
+        assert(not running_pane(server), "the launch left its pane behind")
+        poll(function()
+            return audit() == case.state
+        end)
+        must(server:command({ "kill-window", "-t", "fixture:audit" }):await())
+    end
+    must(server:command({ "set-hook", "-gu", "after-new-session" }):await())
+
+    -- Another client's process can have the command in the program's own pane.
+    local program = must(server:start_program({ "/bin/sh", "-c", "IFS= read -r line" }):await())
+    local pane_id = program:reference().pane_id
+    local respawn = tmux
+        .. ("set-option -p -t %s remain-on-exit on \\; respawn-pane -k -t %s "):format(
+            pane_id,
+            pane_id
+        )
+        .. '": #{q:pane_start_command}"'
+    must(server:command({ "run-shell", "-t", pane_id, respawn }):await())
+    local finished = must(program:wait({ timeout = 4000 }):await())
+    assert(not finished.cleanup.pane_closed and finished.cleanup_error)
+    assert(running_pane(server) == pane_id, "the library removed a respawned pane")
+    must(server:command({ "kill-pane", "-t", pane_id }):await())
 end
 
 -- The supervisor leaves two seconds after it reports the exit. What it has put
@@ -695,6 +758,7 @@ local cases = {
     cancellation = cancellation,
     replacement = replacement,
     expired_start = expired_start,
+    quoted_command = quoted_command,
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
     loud_child = loud_child,

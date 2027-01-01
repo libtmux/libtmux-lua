@@ -19,6 +19,7 @@ local CAPTURE_READ_SIZE = 64 * 1024
 local MAX_SCREEN_CELLS = 1024 * 1024
 local PIPE_COMMAND_BYTES = 8191
 local format = assert(codec.format({ "session_id", "window_id", "pane_id", "pane_pid" }))
+    .. "#{n:pane_start_command}"
 local source = debug.getinfo(1, "S").source:sub(2)
 local supervisor = (source:gsub("program%.lua$", "program_supervisor.lua"))
 
@@ -329,9 +330,32 @@ local function output_command(owner)
     return text
 end
 
--- No other pane has this launch's fence in its command.
-local function own_pane(owner)
-    return "#{m:*" .. owner.channel.fence_token .. "*,#{pane_start_command}}"
+-- A command that quotes this launch's command also holds its fence, but is longer.
+local function own_command(owner)
+    return ("#{&&:#{==:#{n:pane_start_command},%s},#{m:*%s*,#{pane_start_command}}}"):format(
+        owner.command_bytes,
+        owner.channel.fence_token
+    )
+end
+
+-- tmux prints the new pane's identity before it runs the user's hooks, so the
+-- line is there even when a hook held the reply past the deadline. Returns true
+-- if nothing follows it.
+local function identify(owner, output)
+    local row, size, rest = output:match("^(.-;%.)(%d+)\n(.*)$")
+    local rows = row and codec.decode(row .. "\n", 4, { max_rows = 1, max_bytes = 4096 })
+    local ids = rows and rows[1]
+    if
+        ids
+        and ids[1]:match("^%$%d+$")
+        and ids[2]:match("^@%d+$")
+        and ids[3]:match("^%%%d+$")
+        and ids[4]:match("^[1-9]%d*$")
+    then
+        owner.session_id, owner.window_id, owner.pane_id, owner.pid = ids[1], ids[2], ids[3], ids[4]
+        owner.command_bytes = size
+        return rest == ""
+    end
 end
 
 local function guarded(owner, commands, limit, operation, maximum)
@@ -339,7 +363,7 @@ local function guarded(owner, commands, limit, operation, maximum)
     if not source_text then
         return nil, err
     end
-    local condition = "#{&&:#{==:#{pane_pid}," .. owner.pid .. "}," .. own_pane(owner) .. "}"
+    local condition = "#{&&:#{==:#{pane_pid}," .. owner.pid .. "}," .. own_command(owner) .. "}"
     local missing = "libtmux-program-missing-" .. owner.channel.token
     local result
     result, err = owner.server.bound
@@ -437,7 +461,7 @@ local function pane_closed(owner, limit)
         -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
         -- the program writes to the terminal without a pause.
         if status ~= "" then
-            local condition = "#{&&:" .. own_pane(owner) .. ",#{!=:" .. ended .. ",}}"
+            local condition = "#{&&:" .. own_command(owner) .. ",#{!=:" .. ended .. ",}}"
             local kill = "kill-pane -t " .. owner.pane_id
             state.bound
                 :execute(
@@ -621,24 +645,16 @@ local function start(state, operation, plan, store, limit)
     operation:_set_effect("unknown")
     local launch
     launch, err = state.bound:execute(prepared.argv, prepared.options):await()
+    local reply = launch or err.partial
+    local identified = identify(owner, reply and reply.stdout or "")
     if not launch then
         return nil, err
-    end
-    local rows = codec.decode(launch.stdout, 4, { max_rows = 1, max_bytes = 4096 })
-    local ids = rows and rows[1]
-    if
-        not ids
-        or not ids[1]:match("^%$%d+$")
-        or not ids[2]:match("^@%d+$")
-        or not ids[3]:match("^%%%d+$")
-        or not ids[4]:match("^[1-9]%d*$")
-    then
+    elseif not identified then
         return nil,
             failure("invalid_result", "tmux did not return the new program identity", "start", {
                 effect = "unknown",
             })
     end
-    owner.session_id, owner.window_id, owner.pane_id, owner.pid = ids[1], ids[2], ids[3], ids[4]
     local prepared_program
     prepared_program, err = guarded(owner, {
         { "set-option", "-p", "-t", owner.pane_id, "remain-on-exit", "off" },
@@ -649,7 +665,6 @@ local function start(state, operation, plan, store, limit)
     if not prepared_program then
         return nil, err
     end
-    owner.prepared = true
     local ready
     ready, err = peer:wait_until(function()
         return state.closed
@@ -769,45 +784,10 @@ local function recoverable(err, owner)
     return err
 end
 
--- Until "prepare" turns it off, the pane follows the user's remain-on-exit. With
--- that on, tmux keeps the pane after its supervisor exits.
-local function release_pane(owner, expired)
-    local runtime, bound = owner.server.runtime, owner.server.bound
-    local limit = runtime._driver.now() + CLEANUP_MS
-    local id, pid
-    while true do
-        local listed = bound
-            :execute(
-                { "list-panes", "-a", "-f", own_pane(owner), "-F", "#{pane_id} #{pane_pid}" },
-                {
-                    deadline = limit,
-                    max_output_bytes = 4096,
-                }
-            )
-            :await()
-        id, pid = (listed and listed.stdout or ""):match("^(%%%d+) (%d*)\n")
-        if id then
-            break
-        end
-        -- tmux can still run the command of a client that the deadline stopped.
-        if not expired or runtime._driver.now() >= limit or not pause(runtime, 15):await() then
-            return
-        end
-    end
-    owner.pane_id, owner.pid = id, owner.pid or pid
-    local release = ("set-option -p -t %s remain-on-exit off"):format(id)
-    bound
-        :execute({ "if-shell", "-F", "-t", id, own_pane(owner), release }, { deadline = limit })
-        :await()
-end
-
 local function failed_start(owner, err)
     local runtime = owner.server.runtime
     local _, transport_error = owner.channel.lease:close():await()
     local removal_error
-    if not owner.prepared and (owner.pane_id or err.effect ~= "not_sent") then
-        release_pane(owner, not owner.pane_id and err.code == "deadline_exceeded")
-    end
     if owner.pane_id then
         local _
         _, removal_error = pane_closed(owner, runtime._driver.now() + CLEANUP_MS)

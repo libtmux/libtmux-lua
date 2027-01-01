@@ -51,6 +51,12 @@ with `program:screen()`.
   also selects the startup limit when `startup_timeout` is omitted. With
   `run_program`, `timeout` bounds the entire run, including startup.
   Without `timeout`, `run_program` waits for the program with no time limit.
+- A launch that reaches its startup limit stops there, and the Request
+  settles after the cleanup: up to 750 ms later while the library checks
+  that tmux removed the pane, or up to 2 seconds later if the program had
+  already been told to start. If tmux never named the pane, there is
+  nothing to check, and the error has `cleanup_error.code =
+  "cleanup_failed"`.
 - `program:send_text(text)` sends literal text and
   `program:send_keys({ "Enter" })` sends named keys. Both take optional timing
   as the last argument. `program:reference()` copies the three tmux IDs and
@@ -212,4 +218,4 @@ reply the library cannot read reports `invalid_result`.
 | `output_gap` | `result.output.error` | The output stream ended, or 750 ms passed, without the end marker. |
 | `program_replaced` | `send_text`, `send_keys`, `screen`, `result.screen_error`, `cleanup_error` | The pane closed or now runs something else. |
 | `program_closed` | `send_text`, `send_keys`, `screen` | The program ended or a stop was requested, or no final screen was saved. |
-| `cleanup_failed` | `cleanup_error` | tmux did not remove the pane within 750 ms, or the supervisor did not confirm that it stopped and reaped the program. |
+| `cleanup_failed` | `cleanup_error` | tmux did not remove the pane within 750 ms or never named the pane of a failed launch, or the supervisor did not confirm that it stopped and reaped the program. |
