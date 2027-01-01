@@ -18,6 +18,7 @@ for _, case in ipairs({
     "replacement",
     "expired_start",
     "unnamed_start",
+    "respawned_start",
     "quoted_command",
     "busy_caller",
     "setup_cancel",

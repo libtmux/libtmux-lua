@@ -196,6 +196,21 @@ test "$LUA_INIT" = "@/guest-config/unused-by-sh.lua"
         })
         :await()
     assert(not invalid and oversized and oversized.code == "invalid_options")
+    for _, name in ipairs({ "TOKEN", "CPATH", "TMUX" }) do
+        local _, reserved = server
+            :run_program(
+                { "/bin/true" },
+                { environment = { ["LIBTMUX_LUA_PROGRAM_" .. name] = "" } }
+            )
+            :await()
+        assert(reserved and reserved.code == "invalid_options", name .. " is not reserved")
+    end
+    local waiting = must(server:start_program({ "/bin/sh", "-c", "IFS= read -r line" }):await())
+    local private = must(
+        server:command({ "show-environment", "-t", waiting:reference().session_id }):await()
+    ).stdout
+    assert(not private:find("LIBTMUX_LUA_PROGRAM", 1, true), "the session keeps a private variable")
+    must(waiting:stop():await())
     local bad, spawn = server:start_program({ "/missing-libtmux-program-executable" }):await()
     assert(not bad and spawn and spawn.code == "spawn_failed")
 end
@@ -615,6 +630,27 @@ local function unnamed_start(server, runtime)
     removed(before)
 end
 
+-- Another client takes the pane over while the launch waits behind a slow hook.
+-- The supervisor that it ended must leave the new process alone.
+local function respawned_start(server)
+    must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
+    must(server:command({ "set-hook", "-g", "after-new-session", "run-shell 'sleep 1'" }):await())
+    local start = server:start_program({ "/bin/sh", "-c", "exit 91" }, { startup_timeout = 800 })
+    local pane_id = poll(function()
+        return running_pane(server)
+    end)
+    must(server:command({ "respawn-pane", "-k", "-t", pane_id, "sleep 5" }):await())
+    local _, expired = start:await()
+    assert(expired and expired.code == "deadline_exceeded", tostring(expired))
+    -- The ended supervisor has at most 750 ms for its own cleanup.
+    for _ = 1, 50 do
+        must(server:command({ "display-message", "-p", "waiting" }):await())
+        uv.sleep(20)
+    end
+    assert(running_pane(server) == pane_id, "the launch removed a pane that runs something else")
+    must(server:command({ "kill-pane", "-t", pane_id }):await())
+end
+
 -- A user's pane can hold the supervisor's whole command in its own command.
 local function quoted_command(server)
     local tmux = ("%s -S %s "):format(
@@ -826,6 +862,7 @@ local cases = {
     replacement = replacement,
     expired_start = expired_start,
     unnamed_start = unnamed_start,
+    respawned_start = respawned_start,
     quoted_command = quoted_command,
     busy_caller = busy_caller,
     setup_cancel = setup_cancel,
