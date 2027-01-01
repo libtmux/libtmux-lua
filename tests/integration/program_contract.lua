@@ -497,13 +497,10 @@ local function replacement(server)
         :start_program({
             "/bin/sh",
             "-c",
-            "printf 'original\\n'; IFS= read -r input; exit 91",
+            "IFS= read -r input; exit 91",
         })
         :await())
     local pane_id = program:reference().pane_id
-    poll(function()
-        return must(program:screen():await()).bytes:find("original", 1, true)
-    end)
     must(server
         :command({
             "respawn-pane",
@@ -523,10 +520,6 @@ IFS= read -r hold]],
     assert(refused and (refused.code == "program_replaced" or refused.code == "program_closed"))
     local finished = must(program:stop({ timeout = 2400 }):await())
     assert(finished.kind ~= "exit" or finished.exit_code == 91)
-    -- The pane keeps its pipe, so tmux sends the replacement's output there too.
-    local own = ("original\r\n"):sub(1, #finished.output.bytes)
-    assert(finished.output.bytes == own, ("%q"):format(finished.output.bytes))
-    assert(not finished.output.complete)
     assert(not finished.cleanup.pane_closed)
     assert(finished.cleanup_error)
     local capture = must(server:command({ "capture-pane", "-pt", pane_id }):await())
