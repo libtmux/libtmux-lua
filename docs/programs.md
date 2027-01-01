@@ -186,12 +186,13 @@ the pane when it next collects a child process. A launch with
 The program shares a process group with its supervisor, and `#{pane_pid}` is
 the supervisor's process ID. The supervisor ignores signals to the group. A
 program that runs `kill 0`, or that gets Ctrl-C or Ctrl-\, therefore ends as
-it does when tmux starts it directly. SIGKILL is the exception: sent to the
-group, it ends the supervisor too, and `result.kind` is `unknown`.
+it does when tmux starts it directly. SIGKILL, the real-time signals and those
+for a fault, such as SIGSEGV and SIGBUS, are the exceptions. Sent to the group,
+they end the supervisor too, and `result.kind` is `unknown`.
 
 Use `program:stop()` to end a program. From a shell, signal the group with
-`kill -s TERM -- -PID`, where `PID` is the value of `#{pane_pid}`. SIGTERM to
-that process alone has no effect.
+`kill -s TERM -- -PID`, where `PID` is the value of `#{pane_pid}`. SIGTERM or
+SIGHUP to that process alone has no effect.
 
 `timeout` moves itself to a new process group if it can. It can when the
 library starts it, but not when tmux starts it directly. The program it runs

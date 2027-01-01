@@ -32,8 +32,13 @@ end
 
 -- A program can signal its own process group, which holds this process too.
 -- The library stops a program through the socket, so no signal but a hangup
--- means anything here. libuv resets them all in the spawned program.
-local group_signals = { "sigint", "sigquit", "sigterm", "sigusr1", "sigusr2", "sigalrm" }
+-- means anything here. libuv resets them all in the spawned program. Signals
+-- that report a fault of this process are missing. Not every host has each.
+local group_signals = {}
+local ignored = "INT QUIT TERM USR1 USR2 ALRM ABRT VTALRM PROF XCPU XFSZ SYS TRAP IO PWR STKFLT"
+for name in ignored:gmatch("%S+") do
+    group_signals[#group_signals + 1] = uv.constants["SIG" .. name]
+end
 
 -- Neovim quits by itself on some of them, also beside another handler. This
 -- is a dedicated process, so it ignores them, and the wait loop sees a hangup.
@@ -44,9 +49,8 @@ local function ignore_signals()
             typedef void (*libtmux_signal_handler)(int);
             libtmux_signal_handler signal(int, libtmux_signal_handler);
         ]])
-        for _, name in ipairs({ "sighup", unpack(group_signals) }) do
-            local number = uv.constants[name:upper()]
-            local previous = ffi.C.signal(number, ffi.cast("libtmux_signal_handler", 1))
+        for _, signal in ipairs({ uv.constants.SIGHUP, unpack(group_signals) }) do
+            local previous = ffi.C.signal(signal, ffi.cast("libtmux_signal_handler", 1))
             assert(ffi.cast("intptr_t", previous) ~= -1)
         end
     end
@@ -486,8 +490,8 @@ local function supervise(socket, fence, executable, args, finish)
         ignore_signals()
     else
         watch("sighup", hangup)
-        for _, name in ipairs(group_signals) do
-            watch(name, function() end)
+        for _, signal in ipairs(group_signals) do
+            watch(signal, function() end)
         end
     end
     clock:start(start_budget, 0, abandon)

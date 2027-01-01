@@ -878,7 +878,12 @@ end
 -- The supervisor shares the program's process group, so it gets these signals
 -- too. The results are those of a program that tmux starts directly.
 local function group_signal(server)
-    local signals = "HUP QUIT TERM USR1 USR2 ALRM"
+    local numbers = {}
+    local names = "HUP QUIT TERM USR1 USR2 ALRM ABRT VTALRM PROF XCPU XFSZ SYS TRAP IO PWR STKFLT"
+    for name in names:gmatch("%S+") do
+        numbers[#numbers + 1] = uv.constants["SIG" .. name]
+    end
+    local signals = table.concat(numbers, " ")
     local ignores = ("trap '' %s; for s in %s; do kill -$s 0; done; sleep 0.3; exit 4"):format(
         signals,
         signals
