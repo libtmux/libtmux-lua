@@ -39,7 +39,10 @@ local function fixture(body, limits, expected_root_error, version)
         return identity.evidence(generation)
     end
     function bound._binary()
-        return "/bin/tmux"
+        return "/bin/tmux", "/owned/socket"
+    end
+    function bound._detach(_, argv)
+        return state.detach(argv)
     end
     function bound.close()
         state.closed = true

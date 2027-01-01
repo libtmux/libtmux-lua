@@ -596,7 +596,7 @@ end
 
 -- Nothing tells the library which pane these starts made: tmux answers the first
 -- only after its limit, and the second loses its Server handle.
-local function unnamed_start(server, runtime)
+local function unnamed_start(server, runtime, socket)
     must(server:command({ "set-option", "-g", "remain-on-exit", "on" }):await())
     local function show(format)
         return must(server:command({ "display-message", "-p", format }):await()).stdout
@@ -631,7 +631,7 @@ local function unnamed_start(server, runtime)
     local other = must(runtime
         :connect({
             binary = assert(os.getenv("TMUX_BIN")),
-            socket_path = assert(os.getenv("TMUX_SOCKET")),
+            socket_path = socket or assert(os.getenv("TMUX_SOCKET")),
         })
         :await())
     before = count()
@@ -662,6 +662,48 @@ local function kept_pane(server)
     assert(result.exit_code == 7 and result.output.complete)
     assert(result.cleanup.pane_closed, tostring(result.cleanup_error))
     assert(not running_pane(server), "the program's pane stayed")
+end
+
+-- tmux passes the path of its socket on as it got it, and its clients read that
+-- value only up to a comma.
+local function socket_names(server, runtime)
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local binary = assert(os.getenv("TMUX_BIN"))
+    for _, name in ipairs({ "a,b.sock", "rel.sock" }) do
+        local path = directory .. "/" .. name
+        local relative = name == "rel.sock"
+        local started, handle
+        handle = assert(uv.spawn(binary, {
+            args = {
+                "-f",
+                "/dev/null",
+                "-S",
+                relative and "./" .. name or path,
+                "new-session",
+                "-d",
+                "-s",
+                "user",
+                "sleep 30",
+            },
+            cwd = directory,
+        }, function(code)
+            started = code
+            handle:close()
+        end))
+        poll(function()
+            must(server:command({ "display-message", "-p", "waiting" }):await())
+            return started
+        end)
+        assert(started == 0)
+        local second = must(runtime:connect({ binary = binary, socket_path = path }):await())
+        kept_pane(second)
+        if relative then
+            unnamed_start(second, runtime, path)
+        end
+        -- A failed check leaves this server, which ends with its "sleep 30".
+        second:command({ "kill-server" }):await()
+        second:close():await()
+    end
 end
 
 -- Another client takes the pane over while the launch waits behind a slow hook.
@@ -1057,6 +1099,7 @@ local cases = {
     expired_start = expired_start,
     unnamed_start = unnamed_start,
     kept_pane = kept_pane,
+    socket_names = socket_names,
     respawned_start = respawned_start,
     quoted_command = quoted_command,
     busy_caller = busy_caller,

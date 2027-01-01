@@ -133,6 +133,12 @@ local function launch_argv(plan, mode, ...)
     return argv
 end
 
+-- The supervisor gets both paths in one variable. The path in its TMUX is
+-- relative if the server was started with a relative one.
+local function tmux_address(binary, socket)
+    return ("%d:%s%s"):format(#binary, binary, socket or "")
+end
+
 local option_names = {
     cwd = true,
     environment = true,
@@ -268,7 +274,7 @@ local function prepare(state, argv, options, operation)
         script = supervisor,
         nvim = embedded and options.lua == nil,
         explicit_lua = options.lua ~= nil,
-        tmux = state.bound:_binary(),
+        tmux = tmux_address(state.bound:_binary()),
         cpath = not embedded and options.lua == nil and driver.module_cpath or nil,
         startup = startup,
         timeout = timeout,
@@ -445,23 +451,19 @@ local function pause(runtime, milliseconds)
     })
 end
 
--- tmux 3.5 to 3.7 crash when a hook prints for a stopped client, so the tmux
--- server runs the client of this kill-pane and nothing here stops it. tmux would
--- show any output or failure of the job in a user's pane.
-local function remove_ended(owner, ended, limit)
+local function remove_ended(owner, ended)
     local condition = ("#{&&:%s,#{!=:%s,}}"):format(own_command(owner), ended)
     if owner.pipe_replaced then
         condition = "#{&&:#{!=:#{pane_pipe},1}," .. condition .. "}"
     end
-    local job = ("%s if-shell -F -t %s %s 'kill-pane -t %s' >/dev/null 2>&1 || :"):format(
-        quoted(owner.plan.tmux),
+    return owner.server.bound:_detach({
+        "if-shell",
+        "-F",
+        "-t",
         owner.pane_id,
-        quoted(condition),
-        owner.pane_id
-    )
-    return owner.server.bound
-        :execute({ "run-shell", "-b", (job:gsub("#", "##")) }, { deadline = limit })
-        :await()
+        condition,
+        "kill-pane -t " .. owner.pane_id,
+    })
 end
 
 local function pane_closed(owner, limit)
@@ -493,8 +495,7 @@ local function pane_closed(owner, limit)
         -- the library's own pipe can still be listed after it was closed.
         if status ~= "" and not asked and (piped == "0" or not owner.pipe_replaced) then
             asked = true
-            if remove_ended(owner, ended, limit) then
-                -- tmux has taken the request, so wait to see its effect.
+            if remove_ended(owner, ended) then
                 limit = math.max(limit, runtime._driver.now() + CONFIRM_MS)
             end
         end

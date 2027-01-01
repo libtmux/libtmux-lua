@@ -458,9 +458,11 @@ function Bound:_checked_evidence()
     return self:evidence()
 end
 
--- A program's supervisor runs the same executable from its own pane.
+-- A program's supervisor runs the same executable from its own pane. The pinned
+-- socket can be gone by then, so it gets the path the caller named, if any.
 function Bound:_binary()
-    return assert(bindings[self], "invalid endpoint").endpoint.binary
+    local state = assert(bindings[self], "invalid endpoint")
+    return state.endpoint.binary, state.options.socket
 end
 
 function Bound:close()
@@ -484,9 +486,12 @@ local function fence_refused(report, fence)
     return false
 end
 
+local function daemon_fence(state)
+    return { condition = versions.condition(state.evidence), marker = versions.marker(state.uv) }
+end
+
 local function execute(state, commands, options, mode)
-    local fence =
-        { condition = versions.condition(state.evidence), marker = versions.marker(state.uv) }
+    local fence = daemon_fence(state)
     local prepared, preparation_error = command.prepare(state.endpoint, commands, fence)
     local plan
     if not preparation_error then
@@ -557,6 +562,33 @@ end
 -- A group yields one client result; tmux does not attribute it to each member.
 function Bound:group(commands, options)
     return execute(assert(bindings[self], "invalid endpoint"), commands, options, "group")
+end
+
+-- Sends one command through a client that nothing stops, not even the end of
+-- this process: tmux 3.5 to 3.7 crash when a hook prints for a stopped client.
+-- Nobody reads the client, so the caller has to look for the effect.
+function Bound:_detach(argv)
+    local state = assert(bindings[self], "invalid endpoint")
+    if state.invalid then
+        return nil, failure("stale_generation", "endpoint generation is no longer current")
+    end
+    local args, err = command.prepare(state.endpoint, { argv }, daemon_fence(state))
+    if not args then
+        return nil, err
+    end
+    local handle
+    local called, spawned, cause = pcall(state.uv.spawn, table.remove(args, 1), {
+        args = args,
+        detached = true,
+    }, function()
+        handle:close()
+    end)
+    if not called or not spawned then
+        return nil, failure("spawn_failed", "process spawn failed", called and cause or spawned)
+    end
+    handle = spawned
+    handle:unref()
+    return true
 end
 
 -- Only this read may use the verified private link after the public path changes.

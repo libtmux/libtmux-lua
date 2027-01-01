@@ -4,7 +4,7 @@ local files = require("support.files")
 local fixture = require("tests.support.fixture")
 local repo = require("support.repo")
 local M = {}
-local slow = { busy_caller = true, other_pipe = true, printing_hook = true }
+local slow = { busy_caller = true, other_pipe = true, printing_hook = true, socket_names = true }
 
 for _, case in ipairs({
     "interactive",
@@ -20,6 +20,7 @@ for _, case in ipairs({
     "expired_start",
     "unnamed_start",
     "kept_pane",
+    "socket_names",
     "respawned_start",
     "quoted_command",
     "busy_caller",

@@ -237,7 +237,11 @@ local function supervise(socket, fence, executable, args, finish)
         return
     end
     assert(uv.os_unsetenv(identity_env))
-    local tmux = os.getenv(tmux_env)
+    local length, paths = (os.getenv(tmux_env) or "0:"):match("^(%d+):(.*)$")
+    local tmux, server = paths:sub(1, tonumber(length)), paths:sub(tonumber(length) + 1)
+    if server == "" then
+        server = (os.getenv("TMUX") or ""):match("^(.+),%d+,%d+$")
+    end
     uv.os_unsetenv(tmux_env)
     local pid = uv.os_getpid()
     local reap = linux_tree(pid)
@@ -265,9 +269,7 @@ local function supervise(socket, fence, executable, args, finish)
     local function abandon()
         phase = "abandoned"
         local pane = os.getenv("TMUX_PANE")
-        local server = (os.getenv("TMUX") or ""):match("^(.+),%d+,%d+$")
-        remover = tmux
-            and pane
+        remover = pane
             and server
             and uv.spawn(tmux, {
                 args = {
