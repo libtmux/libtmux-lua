@@ -37,6 +37,7 @@ for _, case in ipairs({
     "lost_terminal",
     "other_pipe",
     "slow_hooks",
+    "refused_start",
     "printing_hook",
     "pressure",
     "closing",

@@ -22,6 +22,13 @@ local MAX_SCREEN_CELLS = 1024 * 1024
 local PIPE_COMMAND_BYTES = 8191
 local format = assert(codec.format({ "session_id", "window_id", "pane_id", "pane_pid" }))
     .. "#{n:pane_start_command}"
+local function launch_format(name, fence_token)
+    return ("%s:#{&&:#{==:#{session_name},%s},#{m:*%s*,#{pane_start_command}}}"):format(
+        format,
+        name,
+        fence_token
+    )
+end
 local source = debug.getinfo(1, "S").source:sub(2)
 local supervisor = (source:gsub("program%.lua$", "program_supervisor.lua"))
 
@@ -295,7 +302,8 @@ local function prepare(state, argv, options, operation)
     validation.argv = proxy
     validation.environment = copy(environment)
     -- Keep the original environment and argv admission limits.
-    local prepared = domain.prepare(state.runtime, "session", nil, validation, format)
+    local proxy_format = launch_format("libtmux-program-" .. ("x"):rep(32), ("x"):rep(32))
+    local prepared = domain.prepare(state.runtime, "session", nil, validation, proxy_format)
     local entries = {}
     for name, value in pairs(environment) do
         entries[#entries + 1] = name .. "=" .. value .. "\000"
@@ -354,10 +362,14 @@ local function own_command(owner)
 end
 
 -- tmux prints the new pane's identity before it runs the user's hooks, so the
--- line is there even when a hook held the reply past the deadline. Returns true
--- if nothing follows it.
+-- line is there even when a hook held the reply past the deadline. Reject any
+-- reply that does not match this launch's session and fence token, such as a
+-- command-error hook expanding hook_flag_F on another pane.
 local function identify(owner, output)
-    local row, size, rest = output:match("^(.-;%.)(%d+)\n(.*)$")
+    local row, size, own, rest = output:match("^(.-;%.)(%d+):([01])\n(.*)$")
+    if own ~= "1" then
+        return false
+    end
     local rows = row and codec.decode(row .. "\n", 4, { max_rows = 1, max_bytes = 4096 })
     local ids = rows and rows[1]
     if
@@ -677,7 +689,13 @@ local function start(state, operation, plan, store, limit)
     end
     options.environment = { [TOKEN] = peer.token, [CPATH] = plan.cpath, [TMUX] = plan.tmux }
     options.process = { deadline = limit }
-    local prepared = domain.prepare(runtime, "session", nil, options, format)
+    local prepared = domain.prepare(
+        runtime,
+        "session",
+        nil,
+        options,
+        launch_format(options.name, peer.fence_token)
+    )
     operation:_set_effect("unknown")
     local launch
     launch, err = state.bound:execute(prepared.argv, prepared.options, true):await()

@@ -1170,6 +1170,84 @@ local function tree_requirement(server)
     end
 end
 
+-- A command-error hook can expand hook_flag_F on a foreign pane with exit 1 or
+-- exit 0 ("; run-shell 'true'"). The refused launch must not adopt that pane,
+-- poll it, or report program_replaced.
+local function refused_start(server, runtime)
+    local directory = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR"))
+    local real_tmux = assert(os.getenv("TMUX_BIN"))
+    local socket = assert(os.getenv("TMUX_SOCKET"))
+    local flag = directory .. "/refuse-flag"
+    local shim = directory .. "/refuse-tmux.sh"
+    local out = assert(io.open(shim, "w"))
+    assert(
+        out:write(
+            "#!/bin/sh\n",
+            "if [ -e ",
+            shell_word(flag),
+            " ]; then\n",
+            "  next=0\n",
+            '  for arg in "$@"; do\n',
+            '    if [ "$next" = 1 ]; then set -- "$@" 100000; next=0\n',
+            '    else set -- "$@" "$arg"; [ "$arg" = -x ] && next=1; fi\n',
+            "    shift\n",
+            "  done\n",
+            "fi\n",
+            "exec ",
+            shell_word(real_tmux),
+            ' "$@"\n'
+        )
+    )
+    assert(out:close())
+    assert(uv.fs_chmod(shim, 448))
+    local shimmed =
+        must(runtime:connect({ binary = shim, socket_path = socket }):await())
+    local first = must(
+        server
+            :start_program({ "/bin/sh", "-c", "echo FIRST; exec sleep 60" }, {
+                startup_timeout = 9000,
+            })
+            :await()
+    )
+    local first_pane = first:reference().pane_id
+    local version = must(server:capabilities():await()).version
+    local minor = tonumber(version:match("^%d+%.(%d+)")) or 0
+    local exit_zero_masks = minor >= 5
+    for _, case in ipairs({
+        { suffix = "", code = "exit_failed" },
+        { suffix = " ; run-shell 'true'", code = exit_zero_masks and "invalid_result" or "exit_failed" },
+    }) do
+        for _, target in ipairs({ "fixture:", first_pane }) do
+            local hook =
+                ("display-message -p -t %s '#{E:hook_flag_F}'%s"):format(target, case.suffix)
+            must(server:command({ "set-hook", "-g", "command-error", hook }):await())
+            assert(io.open(flag, "w")):close()
+            local second, err = shimmed
+                :start_program(
+                    { "/bin/sh", "-c", "exec sleep 61" },
+                    { startup_timeout = 9000, width = 81 }
+                )
+                :await()
+            os.remove(flag)
+            must(server:command({ "set-hook", "-gu", "command-error" }):await())
+            assert(not second and err, "refused start unexpectedly succeeded")
+            assert(err.code == case.code, ("expected %s, got %s"):format(case.code, tostring(err)))
+            assert(
+                not tostring(err.message):find(first_pane, 1, true),
+                "error named foreign program pane: " .. tostring(err.message)
+            )
+            local listed = must(
+                server:command({ "list-panes", "-a", "-F", "#{session_name}:#{pane_id}" }):await()
+            ).stdout
+            assert(listed:find("fixture:", 1, true), "user session disappeared")
+            assert(listed:find(first_pane, 1, true), "existing program pane disappeared")
+        end
+    end
+    must(shimmed:close():await())
+    local stopped = must(first:stop():await())
+    assert(stopped.cleanup.pane_closed, tostring(stopped.cleanup_error))
+end
+
 local cases = {
     client_directory = client_directory,
     application_directory = application_directory,
@@ -1198,6 +1276,7 @@ local cases = {
     lost_terminal = lost_terminal,
     other_pipe = other_pipe,
     slow_hooks = slow_hooks,
+    refused_start = refused_start,
     printing_hook = printing_hook,
     pressure = pressure,
     closing = closing,

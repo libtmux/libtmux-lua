@@ -15,6 +15,7 @@ Notable changes to `libtmux`.
 - Under Neovim, a program that ignores SIGHUP is stopped when another client closes its pane, and its status is reported. Before, the supervisor quit first. (#107)
 - A program call no longer ends tmux 3.5 to 3.7c beside a hook whose `run-shell` prints or fails. Before, a limit, a cancellation or Ctrl-C stopped the tmux client that waited for the hook, and tmux crashed with every session. A plain run could do it, because the library gives the final screen 750 ms. The clients now end by themselves. (#107)
 - A launch waits for tmux hooks as long as `startup_timeout` allows. Before, it failed when they took more than 2 seconds. (#107)
+- A refused launch ignores a `command-error` hook reply that prints another pane's `#{E:hook_flag_F}`, including when the hook exits 0. Before, it polled that pane and returned `program_replaced` on the exit-0 hook instead of `invalid_result` (`exit_failed` on exit 1). (#107)
 - The `environment` option of `Server:start_program` and `Server:run_program` takes 128 entries, as session creation does. Before, the launcher's own variables counted too, and standalone Lua refused more than 126. (#107)
 - The `environment` option refuses `LIBTMUX_LUA_PROGRAM_TMUX` with `invalid_options`. The launcher uses that name now. (#107)
 
