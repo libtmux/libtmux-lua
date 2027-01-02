@@ -518,7 +518,7 @@ local function supervise(socket, fence, executable, args, finish)
     return hangup
 end
 
-if select("#", ...) == 1 and ... == "libtmux._internal.program_supervisor" then
+if ... == "libtmux._internal.program_supervisor" then
     return {
         _grant_parser = grant_parser,
     }
