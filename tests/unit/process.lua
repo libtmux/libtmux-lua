@@ -31,6 +31,9 @@ local function fixture(options)
             end)
             return true
         end
+        function pipe:unref()
+            self.unreferenced = true
+        end
         handles[#handles + 1] = pipe
         return pipe
     end
@@ -51,9 +54,9 @@ local function fixture(options)
     driver.uv = uv
     local runtime = runtimes.new(driver, options)
     local state = { driver = driver, runtime = runtime, uv = uv, handles = handles }
-    function state:start(argv, opts)
+    function state:start(argv, opts, outlive)
         self.root = runtime:start(function()
-            self.request = process.execute(runtime, argv, opts)
+            self.request = process.execute(runtime, argv, opts, outlive)
             self.request:on_complete(function(value, err)
                 self.value, self.error = value, err
                 self.calls = (self.calls or 0) + 1
@@ -149,6 +152,41 @@ function M.test_cancel_settles_before_reaping_without_releasing_active_capacity(
     t.assertTrue(f.request:is_retired())
     t.assertEquals(f.calls, 1)
     t.assertEquals(f.runtime:stats().active, 0)
+end
+
+function M.test_a_process_that_outlives_its_request_is_drained_and_never_signalled()
+    for _, case in ipairs({ "cancel", "deadline", "output" }) do
+        local f = fixture()
+        f:start({ "program" }, { timeout = 50, max_output_bytes = 4 }, true)
+        t.assertTrue(f.uv.spec.detached)
+        f.handles[2].read(nil, "row")
+        if case == "cancel" then
+            f.request:cancel()
+        elseif case == "deadline" then
+            f.driver:advance(50)
+        else
+            f.handles[2].read(nil, "more")
+        end
+        f.driver:drain()
+        t.assertEquals(assert(f.error).partial.stdout, "row")
+        t.assertTrue(f.request:is_retired())
+        t.assertEquals(f.runtime:stats().active, 0)
+        t.assertNil(f.uv.child.signals)
+        t.assertTrue(f.handles[1].closed)
+        for _, handle in ipairs({ f.uv.child, f.handles[2], f.handles[3] }) do
+            t.assertFalse(handle.closed)
+            t.assertTrue(handle.unreferenced)
+        end
+        f.handles[2].read(nil, "late")
+        f.handles[2].read(nil, nil)
+        f.uv.exit(0, 0)
+        f.handles[3].read("EIO")
+        f.driver:drain()
+        for _, handle in ipairs(f.handles) do
+            t.assertTrue(handle.closed)
+        end
+        t.assertEquals(f.calls, 1)
+    end
 end
 
 function M.test_post_exit_drain_deadline_retires_owned_pipes()

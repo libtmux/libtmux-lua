@@ -13,6 +13,8 @@ Notable changes to `libtmux`.
 - `Server:start_program` and `Server:run_program` check that tmux removed the pane when a tmux hook holds the launch past its startup limit. `deadline_exceeded` then arrives up to 1.25 s after the limit, without a `cleanup_error` if the pane is gone. Before, it arrived at the limit and always had `cleanup_failed`. (#107)
 - A program that signals its own process group, as `trap 'kill 0' EXIT` does, or that gets Ctrl-\ reports the status it has without the library. Before, its supervisor got the signal too: it quit and the status was `unknown`, or it killed a program that had survived the signal. SIGTERM or SIGHUP to the process in `#{pane_pid}` alone no longer stops a program; call `Program:stop`. (#107)
 - Under Neovim, a program that ignores SIGHUP is stopped when another client closes its pane, and its status is reported. Before, the supervisor quit first. (#107)
+- A program call no longer ends tmux 3.5 to 3.7c beside a hook whose `run-shell` prints or fails. Before, a limit, a cancellation or Ctrl-C stopped the tmux client that waited for the hook, and tmux crashed with every session. A plain run could do it, because the library gives the final screen 750 ms. The clients now end by themselves. (#107)
+- A launch waits for tmux hooks as long as `startup_timeout` allows. Before, it failed when they took more than 2 seconds. (#107)
 - The `environment` option of `Server:start_program` and `Server:run_program` takes 128 entries, as session creation does. Before, the launcher's own variables counted too, and standalone Lua refused more than 126. (#107)
 - The `environment` option refuses `LIBTMUX_LUA_PROGRAM_TMUX` with `invalid_options`. The launcher uses that name now. (#107)
 

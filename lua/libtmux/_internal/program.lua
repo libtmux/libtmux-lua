@@ -391,8 +391,9 @@ local function guarded(owner, commands, limit, operation, maximum, before)
         "display-message -p " .. missing,
     }
     local result
-    result, err =
-        owner.server.bound:group(group, { deadline = limit, max_output_bytes = maximum }):await()
+    result, err = owner.server.bound
+        :group(group, { deadline = limit, max_output_bytes = maximum }, true)
+        :await()
     if not result then
         return nil, err
     end
@@ -484,7 +485,7 @@ local function pane_closed(owner, limit)
             :execute({ "display-message", "-pt", owner.pane_id, identity }, {
                 deadline = limit,
                 max_output_bytes = 128,
-            })
+            }, true)
             :await()
         if not probe then
             return nil, err
@@ -679,7 +680,7 @@ local function start(state, operation, plan, store, limit)
     local prepared = domain.prepare(runtime, "session", nil, options, format)
     operation:_set_effect("unknown")
     local launch
-    launch, err = state.bound:execute(prepared.argv, prepared.options):await()
+    launch, err = state.bound:execute(prepared.argv, prepared.options, true):await()
     local reply = launch or err.partial
     local identified = identify(owner, reply and reply.stdout or "")
     if not launch then

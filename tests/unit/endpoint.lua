@@ -68,7 +68,7 @@ local function fixture()
     end
     function uv.spawn(program, spec, on_exit)
         uv.spawned[#uv.spawned + 1] = { program = program, args = spec.args, spec = spec }
-        if spec.detached then
+        if not spec.stdio then
             uv.detached = { finish = on_exit }
             function uv.detached.unref()
                 uv.detached.unreferenced = true

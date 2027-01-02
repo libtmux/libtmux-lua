@@ -499,6 +499,8 @@ local function supervise(socket, fence, executable, args, finish)
         if err or not peer:read_start(command) then
             disconnected()
         else
+            -- The library closes the connection when the launch has no time left.
+            clock:stop()
             send(("hello %s %d %s\n"):format(identity, pid, reap and "tree" or "direct"))
         end
     end))

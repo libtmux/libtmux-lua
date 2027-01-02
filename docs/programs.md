@@ -148,15 +148,9 @@ remaining session before removing it.
 
 The library runs `kill-pane` on its own pane in two cases: tmux kept the pane
 of an ended program, or a launch ended before its application started while
-`remain-on-exit` was on. Your `after-kill-pane` hook runs then. That tmux
-client runs on its own: no time limit, cancellation or end of your process
-stops it. The library waits up to 750 ms for the pane to go, and up to 500 ms
-more after it has asked tmux to remove the pane.
-
-A startup limit does stop the client that waits for your `after-new-session`
-hook. tmux 3.5 to 3.7c crash, with every session, when a hook's `run-shell`
-prints or fails after its client was stopped. On those releases, let hooks
-that can outlast your limits print nothing and exit 0.
+`remain-on-exit` was on. Your `after-kill-pane` hook runs then. The library
+waits up to 750 ms for the pane to go, and up to 500 ms more after it has
+asked tmux to remove the pane.
 
 tmux gives each pane one pipe, and the library uses it for the output. If
 another client starts its own `pipe-pane` on the program's pane, it takes that
@@ -180,6 +174,27 @@ The result then has `cleanup.pane_closed = false` and a `cleanup_error`,
 most often `cleanup_failed`, and the session is still listed. tmux removes
 the pane when it next collects a child process. A launch with
 `cleanup.scope = "tree"` does not have this case.
+
+### tmux hooks
+
+A tmux client waits for the hooks of the command it sent. tmux 3.5 to 3.7c
+crash, with every session, when a hook's `run-shell` prints or fails after
+that client was stopped. The library therefore never stops a client it starts
+for a program. A limit, a cancellation, Ctrl-C or the end of your process ends
+only the wait, and the client ends when tmux has answered it.
+
+Every other call, such as `Server:command` or `Server:snapshot`, does stop its
+client at a limit, a cancellation or Ctrl-C. On tmux 3.5 to 3.7c, let hooks
+that can take longer than these limits print nothing and exit 0.
+
+Hooks use up the time limits. Those on `new-session`, `set-option`,
+`pipe-pane` and `set-environment` count toward `startup_timeout`. With a hook
+on `capture-pane` or `display-message` that takes longer than 750 ms, the
+result has the status but no screen, and `screen_error` is
+`deadline_exceeded`; `cleanup_error` can be too. A launch fails with
+`exit_failed` when one of its hooks fails, and with `invalid_result` when an
+`after-new-session` hook prints. Before tmux 3.5, what a hook prints can open
+a view over the program's pane, and keys you send go there until it closes.
 
 ### Signals and the terminal's foreground
 

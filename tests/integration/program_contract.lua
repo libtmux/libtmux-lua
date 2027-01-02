@@ -1016,6 +1016,46 @@ end
 -- tmux 3.5 to 3.7 crash when a hook prints for a client that has been stopped.
 -- A kill-pane client waits for this hook longer than the library waits for the
 -- pane, so stopping that client would end the user's server.
+-- No limit of the caller is reached, but those of the library are.
+local function slow_hooks(server)
+    local function show(format)
+        return must(server:command({ "display-message", "-p", format }):await()).stdout
+    end
+    local function hook(event, job)
+        must(server:command({ "set-hook", "-g", event, "run-shell '" .. job .. "'" }):await())
+    end
+    local daemon = show("#{pid}")
+    local go = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/go"
+    hook("after-set-option", "sleep 2.3; echo saved")
+    local program = must(
+        server
+            :start_program(
+                { "/bin/sh", "-c", 'until [ -e "$1" ]; do sleep 0.05; done; exit 7', "sh", go },
+                { startup_timeout = 9000 }
+            )
+            :await()
+    )
+    must(server:command({ "set-hook", "-gu", "after-set-option" }):await())
+    hook("after-capture-pane", "sleep 1; echo saved")
+    local screen, err = program:screen():await()
+    assert(not screen and err.code == "deadline_exceeded", tostring(err))
+    assert(io.open(go, "w")):close()
+    local result = must(program:wait({ timeout = 9000 }):await())
+    assert(result.exit_code == 7 and result.cleanup.pane_closed, tostring(result.cleanup_error))
+    assert(result.screen_error.code == "deadline_exceeded", tostring(result.screen_error))
+    must(server:command({ "set-hook", "-gu", "after-capture-pane" }):await())
+    for _, job in ipairs({ "sleep 1; echo saved", "sleep 1; exit 1" }) do
+        hook("after-display-message", job)
+        result = must(
+            server:run_program({ "/bin/sh", "-c", "exit 7" }, { startup_timeout = 9000 }):await()
+        )
+        assert(result.exit_code == 7)
+        must(server:command({ "set-hook", "-gu", "after-display-message" }):await())
+    end
+    uv.sleep(1200)
+    assert(show("#{pid}") == daemon, "the user's tmux server was replaced")
+end
+
 local function printing_hook(server)
     local function show(format)
         return must(server:command({ "display-message", "-p", format }):await()).stdout
@@ -1025,8 +1065,12 @@ local function printing_hook(server)
     local ran = assert(os.getenv("LIBTMUX_PROGRAM_TEST_DIR")) .. "/hook-ran"
     local hook = "run-shell " .. shell_word(": > " .. shell_word(ran) .. "; sleep 1; echo saved")
     must(server:command({ "set-hook", "-g", "after-kill-pane", hook }):await())
-    -- A silent hook holds each launch between its pane and its program.
-    must(server:command({ "set-hook", "-g", "after-new-session", "run-shell 'sleep 1'" }):await())
+    -- This one holds each launch between its pane and its program.
+    must(
+        server
+            :command({ "set-hook", "-g", "after-new-session", "run-shell 'sleep 1; echo held'" })
+            :await()
+    )
     for _, remain in ipairs({ "off", "on" }) do
         must(server:command({ "set-option", "-g", "remain-on-exit", remain }):await())
         local cancelled = server:start_program({ "/bin/sh", "-c", "exit 91" })
@@ -1153,6 +1197,7 @@ local cases = {
     group_signal = group_signal,
     lost_terminal = lost_terminal,
     other_pipe = other_pipe,
+    slow_hooks = slow_hooks,
     printing_hook = printing_hook,
     pressure = pressure,
     closing = closing,
