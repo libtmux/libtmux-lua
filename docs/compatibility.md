@@ -3,8 +3,9 @@
 This release line supports tmux 3.3a and newer.
 
 - A push and a pull request run the integration suite on the
-  oldest and newest released tmux (3.3a and 3.8). A release runs it on every
-  version in the table below.
+  oldest and newest released tmux (3.3a and 3.8). 3.8 runs inside the
+  `Outer current` job, and 3.3a runs in its own `tmux 3.3a` job. A release
+  runs it on every version in the table below.
 - A release outside the table is expected to work but is untested, and option
   operations refuse it ([minimum release](#minimum-tmux-release)).
 - A source declaration, a successful import or a sibling port's result does
