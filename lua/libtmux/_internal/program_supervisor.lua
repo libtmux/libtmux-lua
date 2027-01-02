@@ -104,6 +104,7 @@ local function linux_tree(pid)
         int close(int fd);
     ]])
     local libc, long = ffi.C, ffi.typeof("long")
+    -- Linux UAPI: asm-generic/unistd.h (__NR_pidfd_*) and linux/prctl.h (PR_SET_CHILD_SUBREAPER).
     local pidfd_open, pidfd_send_signal = 434, 424
     local set_child_subreaper, nohang, no_children = 36, 1, 10
     local children = ("/proc/self/task/%d/children"):format(pid)
@@ -359,6 +360,7 @@ local function supervise(socket, fence, executable, args, finish)
                 done()
                 return
             end
+            -- Private OSC 697 framing marker matching program_channel.lua.
             local marker = "\027]697;libtmux-program=" .. fence .. "\007"
             if
                 not terminal:write(marker, function(err)
