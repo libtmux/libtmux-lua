@@ -215,9 +215,10 @@ a `screen_error`, and (when the server stops)
 - **Rendered screen (`screen.bytes`):** viewport from `tmux_capture_pane`
   with `rows`, `columns`, and newline-separated rows (no scrollback). Wide
   CJK/emoji and combining marks are preserved. Invalid UTF-8 bytes are dropped
-  by tmux 3.3a through 3.5a and replaced with U+FFFD (`\xef\xbf\xbd`) per
-  byte on tmux 3.6 and later. `screen.final` records capture after the end
-  marker; `program:screen()` returns that saved sample after exit.
+  by tmux 3.3a through 3.5a; from tmux 3.6, each malformed or incomplete
+  sequence becomes one U+FFFD (`\xef\xbf\xbd`, for example `\xE0\x80` becomes
+  one U+FFFD). `screen.final` records capture after the end marker;
+  `program:screen()` returns that saved sample after exit.
 - **Byte-level truncation:** both representations obey `max_output_bytes`
   (default 1 MiB, max 16 MiB) and set `truncated`. Truncation cuts by byte
   count and can split a multibyte UTF-8 sequence in either representation.

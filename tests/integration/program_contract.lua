@@ -1278,6 +1278,17 @@ local function unicode_and_bytes(server)
     assert(echoed.kind == "exit" and echoed.exit_code == 0 and echoed.output.complete)
     assert(echoed.output.bytes == "[" .. arg_raw:gsub("\n", "\r\n") .. "]")
 
+    -- A 2-byte malformed sequence (0xE0 0x80) becomes one U+FFFD from tmux 3.6.
+    local seq = must(server:run_program({ "/usr/bin/printf", "A\224\128B\n" }):await())
+    assert(seq.kind == "exit" and seq.exit_code == 0 and seq.output.complete)
+    assert(seq.output.bytes == "A\224\128B\r\n")
+    local seq_row = must(seq.screen, seq.screen_error).bytes:match("^[^\n]*")
+    local one_fffd = minor >= 6 and "\239\191\189" or ""
+    assert(
+        seq_row == "A" .. one_fffd .. "B",
+        ("tmux %s malformed sequence row mismatch: %d bytes"):format(version, #seq_row)
+    )
+
     local cut = must(
         server
             :run_program({ "/usr/bin/printf", "a\230\188\162b\n" }, { max_output_bytes = 3 })
