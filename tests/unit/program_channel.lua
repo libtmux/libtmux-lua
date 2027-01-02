@@ -197,7 +197,7 @@ function M.test_raw_reports_truncation_budget_loss_and_missing_fence()
     local incomplete = gap:output_result()
     t.assertEquals(incomplete.bytes, "partial")
     t.assertFalse(incomplete.complete)
-    t.assertEquals(incomplete.error.code, "output_gap")
+    t.assertEquals(assert(incomplete.error).code, "output_gap")
 end
 
 function M.test_listen_enforces_output_token_frame_limit_and_hands_off_raw()
