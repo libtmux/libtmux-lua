@@ -1207,9 +1207,9 @@ local function refused_start(server, runtime)
         })
         :await())
     local first_pane = first:reference().pane_id
+    local fields = require("libtmux._internal.fields")
     local version = must(server:capabilities():await()).version
-    local minor = tonumber(version:match("^%d+%.(%d+)")) or 0
-    local exit_zero_masks = minor >= 5
+    local exit_zero_masks = fields.at_least(version, "3.5") == true
     for _, case in ipairs({
         { suffix = "", code = "exit_failed" },
         {
@@ -1253,8 +1253,9 @@ end
 -- Raw PTY bytes, invalid UTF-8, wide CJK/emoji, combining marks, newlines in
 -- argv, and byte-level truncation that splits a UTF-8 sequence.
 local function unicode_and_bytes(server)
+    local fields = require("libtmux._internal.fields")
     local version = must(server:capabilities():await()).version
-    local minor = tonumber(version:match("^%d+%.(%d+)")) or 0
+    local replace_invalid = fields.at_least(version, "3.6") == true
     local invalid = "\128\255\195"
     local wide = "\230\188\162\240\159\152\128" -- U+6F22 U+1F600
     local combining = "e\204\129" -- e + U+0301
@@ -1267,7 +1268,7 @@ local function unicode_and_bytes(server)
     assert(raw.kind == "exit" and raw.exit_code == 0 and raw.output.complete)
     assert(raw.output.bytes == "A" .. invalid .. "B " .. wide .. " " .. combining .. "\r\n")
     local first_row = must(raw.screen, raw.screen_error).bytes:match("^[^\n]*")
-    local replaced = minor >= 6 and ("\239\191\189"):rep(3) or ""
+    local replaced = replace_invalid and ("\239\191\189"):rep(3) or ""
     assert(
         first_row == "A" .. replaced .. "B " .. wide .. " " .. combining,
         ("tmux %s screen row mismatch: %d bytes"):format(version, #first_row)
@@ -1283,7 +1284,7 @@ local function unicode_and_bytes(server)
     assert(seq.kind == "exit" and seq.exit_code == 0 and seq.output.complete)
     assert(seq.output.bytes == "A\224\128B\r\n")
     local seq_row = must(seq.screen, seq.screen_error).bytes:match("^[^\n]*")
-    local one_fffd = minor >= 6 and "\239\191\189" or ""
+    local one_fffd = replace_invalid and "\239\191\189" or ""
     assert(
         seq_row == "A" .. one_fffd .. "B",
         ("tmux %s malformed sequence row mismatch: %d bytes"):format(version, #seq_row)
