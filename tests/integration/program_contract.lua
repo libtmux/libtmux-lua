@@ -1200,26 +1200,28 @@ local function refused_start(server, runtime)
     )
     assert(out:close())
     assert(uv.fs_chmod(shim, 448))
-    local shimmed =
-        must(runtime:connect({ binary = shim, socket_path = socket }):await())
-    local first = must(
-        server
-            :start_program({ "/bin/sh", "-c", "echo FIRST; exec sleep 60" }, {
-                startup_timeout = 9000,
-            })
-            :await()
-    )
+    local shimmed = must(runtime:connect({ binary = shim, socket_path = socket }):await())
+    local first = must(server
+        :start_program({ "/bin/sh", "-c", "echo FIRST; exec sleep 60" }, {
+            startup_timeout = 9000,
+        })
+        :await())
     local first_pane = first:reference().pane_id
     local version = must(server:capabilities():await()).version
     local minor = tonumber(version:match("^%d+%.(%d+)")) or 0
     local exit_zero_masks = minor >= 5
     for _, case in ipairs({
         { suffix = "", code = "exit_failed" },
-        { suffix = " ; run-shell 'true'", code = exit_zero_masks and "invalid_result" or "exit_failed" },
+        {
+            suffix = " ; run-shell 'true'",
+            code = exit_zero_masks and "invalid_result" or "exit_failed",
+        },
     }) do
         for _, target in ipairs({ "fixture:", first_pane }) do
-            local hook =
-                ("display-message -p -t %s '#{E:hook_flag_F}'%s"):format(target, case.suffix)
+            local hook = ("display-message -p -t %s '#{E:hook_flag_F}'%s"):format(
+                target,
+                case.suffix
+            )
             must(server:command({ "set-hook", "-g", "command-error", hook }):await())
             assert(io.open(flag, "w")):close()
             local second, err = shimmed
@@ -1257,7 +1259,10 @@ local function unicode_and_bytes(server)
     local wide = "\230\188\162\240\159\152\128" -- U+6F22 U+1F600
     local combining = "e\204\129" -- e + U+0301
     local raw = must(server
-        :run_program({ "/usr/bin/printf", "A" .. invalid .. "B " .. wide .. " " .. combining .. "\n" })
+        :run_program({
+            "/usr/bin/printf",
+            "A" .. invalid .. "B " .. wide .. " " .. combining .. "\n",
+        })
         :await())
     assert(raw.kind == "exit" and raw.exit_code == 0 and raw.output.complete)
     assert(raw.output.bytes == "A" .. invalid .. "B " .. wide .. " " .. combining .. "\r\n")
@@ -1274,7 +1279,8 @@ local function unicode_and_bytes(server)
     assert(echoed.output.bytes == "[" .. arg_raw:gsub("\n", "\r\n") .. "]")
 
     local cut = must(
-        server:run_program({ "/usr/bin/printf", "a\230\188\162b\n" }, { max_output_bytes = 3 })
+        server
+            :run_program({ "/usr/bin/printf", "a\230\188\162b\n" }, { max_output_bytes = 3 })
             :await()
     )
     assert(cut.output.bytes == "a\230\188" and cut.output.truncated and not cut.output.complete)

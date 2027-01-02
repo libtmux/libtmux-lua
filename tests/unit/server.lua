@@ -264,7 +264,8 @@ function M.test_a_requested_pane_removal_gets_time_of_its_own()
                 for index, word in ipairs(argv) do
                     row = word == "-F" and argv[index + 1] or row
                 end
-                row = row:gsub("#{q:([a-z_]+)}", ids):gsub("#{n:[a-z_]+}", "9")
+                row =
+                    row:gsub("#{q:([a-z_]+)}", ids):gsub("#{n:[a-z_]+}", "9"):gsub("#{&&:.*}$", "1")
                 return nil,
                     errors.new("deadline_exceeded", "the launch took too long", {
                         effect = "unknown",

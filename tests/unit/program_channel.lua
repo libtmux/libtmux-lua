@@ -32,7 +32,7 @@ local function fake_uv(random_bytes)
             self.on_read = cb
             return true
         end
-        function pipe:write(_, cb)
+        function pipe.write(_, _, cb)
             if cb then
                 cb()
             end
@@ -59,21 +59,21 @@ local function make_channel(limit, max_budget)
     local uv = fake_uv(random_bytes)
     local used = 0
     local budget = {}
-    function budget:retain(bytes)
+    function budget.retain(_, bytes)
         if used + bytes > (max_budget or math.huge) then
             return false
         end
         used = used + bytes
         return true
     end
-    function budget:release(bytes)
+    function budget.release(_, bytes)
         used = used - bytes
     end
     local lease = {}
-    function lease:_budget()
+    function lease._budget()
         return budget
     end
-    function lease:close()
+    function lease.close()
         return {
             await = function()
                 return true
