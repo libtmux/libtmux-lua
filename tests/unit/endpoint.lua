@@ -67,7 +67,17 @@ local function fixture()
         return pipe
     end
     function uv.spawn(program, spec, on_exit)
-        uv.spawned[#uv.spawned + 1] = { program = program, args = spec.args }
+        uv.spawned[#uv.spawned + 1] = { program = program, args = spec.args, spec = spec }
+        if not spec.stdio then
+            uv.detached = { finish = on_exit }
+            function uv.detached.unref()
+                uv.detached.unreferenced = true
+            end
+            function uv.detached.close()
+                uv.detached.closed = true
+            end
+            return uv.detached, 789
+        end
         local last = spec.args[#spec.args]
         local metadata = last:match("^libtmux%-version%-[0-9a-f]+%-") ~= nil
         local function finish()
@@ -706,6 +716,32 @@ function M.test_every_dispatch_is_fenced_on_the_checked_release()
         t.assertEquals(table.concat(seen[2], " ", #seen[2] - 4), "new-window -d ; rename-window x")
         t.assertNotEquals(seen[1][#seen[1] - 4], seen[2][#seen[2] - 10])
     end)
+end
+
+function M.test_a_detached_client_has_no_owner_and_names_the_pinned_socket()
+    local f = fixture()
+    f:start(function(rt)
+        local bound =
+            assert(endpoints.bind(rt, { binary = "/tmux", socket = "/owned/tmux.sock" }):await())
+        t.assertTrue(bound:_detach({ "kill-pane", "-t", "%1" }))
+        local sent = f.uv.spawned[#f.uv.spawned]
+        t.assertEquals(sent.program, "/tmux")
+        t.assertEquals(selectors(sent.args), { "-S", f.uv.alias })
+        t.assertTrue(has_flag(sent.args, "-N"))
+        t.assertStrContains(table.concat(sent.args, " "), "kill-pane -t %1")
+        -- Without stdio nothing it prints can reach a user.
+        t.assertNil(sent.spec.stdio)
+        assert(bound:close():await())
+        t.assertTrue(f.uv.detached.unreferenced)
+        t.assertNil(f.uv.detached.closed)
+        t.assertNil(f.uv.detached.kill)
+        local refused, err = bound:_detach({ "kill-pane", "-t", "%1" })
+        t.assertNil(refused)
+        t.assertEquals(assert(err).code, "stale_generation")
+    end)
+    t.assertTrue(f.root:is_retired())
+    f.uv.detached.finish(0, 0)
+    t.assertTrue(f.uv.detached.closed)
 end
 
 function M.test_fence_refusal_reports_a_replaced_daemon_and_pins_nothing_further()

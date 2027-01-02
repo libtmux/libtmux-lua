@@ -216,7 +216,7 @@ function M.prepare(endpoint, commands, fence)
     return result
 end
 
-function M.group(runtime, endpoint, commands, options)
+function M.group(runtime, endpoint, commands, options, outlive)
     local argv, err = M.prepare(endpoint, commands)
     if not argv then
         return runtime:_request({
@@ -228,11 +228,11 @@ function M.group(runtime, endpoint, commands, options)
         })
     end
     -- A client result has no reliable member attribution, including after WAIT.
-    return process.execute(runtime, argv, options)
+    return process.execute(runtime, argv, options, outlive)
 end
 
-function M.execute(runtime, endpoint, argv, options)
-    return M.group(runtime, endpoint, { argv }, options)
+function M.execute(runtime, endpoint, argv, options, outlive)
+    return M.group(runtime, endpoint, { argv }, options, outlive)
 end
 
 return M

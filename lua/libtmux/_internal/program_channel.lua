@@ -328,6 +328,7 @@ function M.open(runtime, limit)
         token = hex(random:sub(1, 16)),
         output_token = hex(random:sub(17, 32)),
         fence_token = fence_token,
+        -- Private OSC 697 framing marker emitted by program_supervisor.lua after exit.
         fence = "\027]697;libtmux-program=" .. fence_token .. "\007",
         status_path = directory .. "/status",
         output_path = directory .. "/output",

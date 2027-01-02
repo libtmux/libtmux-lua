@@ -4,7 +4,17 @@
   "floor": {"minimum": "3.3a"},
   "capabilities": [
     {
-      "id": "owned-program",
+      "id": "program-argv",
+      "name": "Literal program arguments",
+      "summary": "Start a program from an executable and literal arguments that no shell reads.",
+      "since": "3.3a",
+      "handling": "refuse",
+      "error": "libtmux.Error",
+      "apis": ["libtmux.Server:start_program", "libtmux.Server:run_program"],
+      "commands": [{"command": "new-session"}]
+    },
+    {
+      "id": "program-owned",
       "name": "Owned terminal programs",
       "summary": "Start a terminal program and collect its output, status and cleanup.",
       "since": "3.3a",

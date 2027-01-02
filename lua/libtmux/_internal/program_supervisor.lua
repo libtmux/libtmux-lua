@@ -12,6 +12,7 @@ if cpath then
     assert(uv.os_unsetenv(cpath_env))
 end
 local identity_env = "LIBTMUX_LUA_PROGRAM_TOKEN"
+local tmux_env = "LIBTMUX_LUA_PROGRAM_TMUX"
 local grant_header_bytes = 8
 local max_environment_bytes = 1024 * 1024
 local start_budget = 2000
@@ -29,19 +30,29 @@ local function token(value)
     return type(value) == "string" and #value == 32 and value:match("^[0-9a-f]+$")
 end
 
-local function ignore_script_host_interrupt()
-    if not host then
-        return
-    end
+-- A program can signal its own process group, which holds this process too.
+-- The library stops a program through the socket, so no signal but a hangup
+-- means anything here. libuv resets them all in the spawned program. Signals
+-- that report a fault of this process are missing. Not every host has each.
+local group_signals = {}
+local ignored = "INT QUIT TERM USR1 USR2 ALRM ABRT VTALRM PROF XCPU XFSZ SYS TRAP IO PWR STKFLT"
+for name in ignored:gmatch("%S+") do
+    group_signals[#group_signals + 1] = uv.constants["SIG" .. name]
+end
+
+-- Neovim quits by itself on some of them, also beside another handler. This
+-- is a dedicated process, so it ignores them, and the wait loop sees a hangup.
+local function ignore_signals()
     local ok, ffi = pcall(require, "ffi")
     if ok then
         ffi.cdef([[
             typedef void (*libtmux_signal_handler)(int);
             libtmux_signal_handler signal(int, libtmux_signal_handler);
         ]])
-        -- Neovim's own SIGINT watcher can terminate a -l script. This is a
-        -- dedicated peer process. libuv resets signals in the spawned child.
-        assert(ffi.cast("intptr_t", ffi.C.signal(2, ffi.cast("libtmux_signal_handler", 1))) ~= -1)
+        for _, signal in ipairs({ uv.constants.SIGHUP, unpack(group_signals) }) do
+            local previous = ffi.C.signal(signal, ffi.cast("libtmux_signal_handler", 1))
+            assert(ffi.cast("intptr_t", previous) ~= -1)
+        end
     end
 end
 
@@ -93,6 +104,8 @@ local function linux_tree(pid)
         int close(int fd);
     ]])
     local libc, long = ffi.C, ffi.typeof("long")
+    -- Linux UAPI: asm-generic/unistd.h (__NR_pidfd_*), linux/prctl.h
+    -- (PR_SET_CHILD_SUBREAPER), linux/wait.h (WNOHANG), asm-generic/errno-base.h (ECHILD).
     local pidfd_open, pidfd_send_signal = 434, 424
     local set_child_subreaper, nohang, no_children = 36, 1, 10
     local children = ("/proc/self/task/%d/children"):format(pid)
@@ -208,7 +221,9 @@ local function spawn_environment(payload)
         local entry = payload:sub(cursor, separator - 1)
         local name, value = entry:match("^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
         count = count + 1
-        if not name or #name > 256 or count > 128 or name == identity_env or name == cpath_env then
+        if not name or #name > 256 or count > 128 then
+            return false
+        elseif name == identity_env or name == cpath_env or name == tmux_env then
             return false
         end
         overlay[name] = value
@@ -221,6 +236,42 @@ local function spawn_environment(payload)
     return true, environment
 end
 
+-- The authenticated grant carries a fixed-size length and NUL-delimited entries.
+local function grant_parser(on_payload)
+    local header, remaining, pieces = "", nil, {}
+    return function(bytes)
+        if not remaining then
+            local needed = grant_header_bytes - #header
+            header = header .. bytes:sub(1, needed)
+            if header:sub(1, 1) ~= "S" then
+                return nil
+            end
+            if #header < grant_header_bytes then
+                return ""
+            end
+            remaining = tonumber(header:match("^S(%d+)$"))
+            if not remaining or remaining > max_environment_bytes then
+                return nil
+            end
+            bytes = bytes:sub(needed + 1)
+        end
+        local size = math.min(#bytes, remaining)
+        if size > 0 then
+            pieces[#pieces + 1] = bytes:sub(1, size)
+            remaining = remaining - size
+        end
+        if remaining > 0 then
+            return ""
+        end
+        local payload = table.concat(pieces)
+        pieces = nil
+        if not on_payload(payload) then
+            return nil
+        end
+        return bytes:sub(size + 1)
+    end
+end
+
 local function supervise(socket, fence, executable, args, finish)
     local identity = os.getenv(identity_env)
     if not token(identity) then
@@ -228,12 +279,18 @@ local function supervise(socket, fence, executable, args, finish)
         return
     end
     assert(uv.os_unsetenv(identity_env))
+    local length, paths = (os.getenv(tmux_env) or "0:"):match("^(%d+):(.*)$")
+    local tmux, server = paths:sub(1, tonumber(length)), paths:sub(tonumber(length) + 1)
+    if server == "" then
+        server = (os.getenv("TMUX") or ""):match("^(.+),%d+,%d+$")
+    end
+    uv.os_unsetenv(tmux_env)
     local pid = uv.os_getpid()
     local reap = linux_tree(pid)
     local peer = assert(uv.new_pipe(false))
     local clock = assert(uv.new_timer())
     local signals = {}
-    local child, terminal
+    local child, terminal, remover
     local phase, lost, stopping = "permission", false, false
 
     local function done()
@@ -241,14 +298,45 @@ local function supervise(socket, fence, executable, args, finish)
         close(peer)
         close(clock)
         close(terminal)
+        close(remover)
         for _, signal in ipairs(signals) do
             close(signal)
         end
         finish()
     end
 
+    -- The program never started, and the library may not know this pane. tmux
+    -- removes it only while it still runs this process. Nothing stops the client,
+    -- because tmux 3.5 to 3.7 crash when a hook prints for a stopped client.
+    local function abandon()
+        phase = "abandoned"
+        local pane = os.getenv("TMUX_PANE")
+        remover = pane
+            and server
+            and uv.spawn(tmux, {
+                args = {
+                    "-S",
+                    server,
+                    "if-shell",
+                    "-F",
+                    "-t",
+                    pane,
+                    ("#{&&:#{!=:#{remain-on-exit},off},#{==:#{pane_pid},%d}}"):format(pid),
+                    "kill-pane -t " .. pane,
+                },
+                detached = true,
+            }, done)
+        if remover then
+            clock:start(reap_budget, 0, done)
+        else
+            done()
+        end
+    end
+
     local function stop()
-        if phase == "permission" or phase == "receipt" then
+        if phase == "permission" then
+            abandon()
+        elseif phase == "receipt" then
             done()
         elseif child and not stopping then
             stopping = true
@@ -258,6 +346,17 @@ local function supervise(socket, fence, executable, args, finish)
                     child:kill("sigkill")
                 end
             end)
+        end
+    end
+
+    -- tmux took the terminal away. It still is one if the program sent SIGHUP.
+    local function hangup()
+        if uv.guess_handle(1) == "tty" then
+            return
+        elseif phase == "permission" or phase == "abandoned" then
+            done()
+        else
+            stop()
         end
     end
 
@@ -298,6 +397,7 @@ local function supervise(socket, fence, executable, args, finish)
                 done()
                 return
             end
+            -- Private OSC 697 framing marker matching program_channel.lua.
             local marker = "\027]697;libtmux-program=" .. fence .. "\007"
             if
                 not terminal:write(marker, function(err)
@@ -355,39 +455,8 @@ local function supervise(socket, fence, executable, args, finish)
         return true
     end
 
-    -- The authenticated grant carries a fixed-size length and NUL-delimited entries.
-    local header, remaining, pieces = "", nil, {}
-    local function grant(bytes)
-        if not remaining then
-            local needed = grant_header_bytes - #header
-            header = header .. bytes:sub(1, needed)
-            if header:sub(1, 1) ~= "S" then
-                return nil
-            end
-            if #header < grant_header_bytes then
-                return ""
-            end
-            remaining = tonumber(header:match("^S(%d+)$"))
-            if not remaining or remaining > max_environment_bytes then
-                return nil
-            end
-            bytes = bytes:sub(needed + 1)
-        end
-        local size = math.min(#bytes, remaining)
-        if size > 0 then
-            pieces[#pieces + 1] = bytes:sub(1, size)
-            remaining = remaining - size
-        end
-        if remaining > 0 then
-            return ""
-        end
-        local payload = table.concat(pieces)
-        pieces = nil
-        if not start(payload) then
-            return nil
-        end
-        return bytes:sub(size + 1)
-    end
+    local seen_grant = false
+    local grant = grant_parser(start)
 
     local function command(err, bytes)
         if err or not bytes then
@@ -395,9 +464,12 @@ local function supervise(socket, fence, executable, args, finish)
             return
         end
         if phase == "permission" then
-            if header == "" and bytes == "X" then
+            if not seen_grant and bytes == "X" then
                 stop()
                 return
+            end
+            if bytes ~= "" then
+                seen_grant = true
             end
             bytes = grant(bytes)
         end
@@ -419,30 +491,42 @@ local function supervise(socket, fence, executable, args, finish)
         end
     end
 
-    for name, callback in pairs({
-        sigint = function() end,
-        sigpipe = function() end,
-        sighup = stop,
-        sigterm = stop,
-    }) do
+    local function watch(name, callback)
         local signal = assert(uv.new_signal())
         signals[#signals + 1] = signal
         assert(signal:start(name, callback))
     end
-    ignore_script_host_interrupt()
-    clock:start(start_budget, 0, done)
+    watch("sigpipe", function() end)
+    if host then
+        ignore_signals()
+    else
+        watch("sighup", hangup)
+        for _, signal in ipairs(group_signals) do
+            watch(signal, function() end)
+        end
+    end
+    clock:start(start_budget, 0, abandon)
     assert(peer:connect(socket, function(err)
         if err or not peer:read_start(command) then
             disconnected()
         else
+            -- The library closes the connection when the launch has no time left.
+            clock:stop()
             send(("hello %s %d %s\n"):format(identity, pid, reap and "tree" or "direct"))
         end
     end))
+    return hangup
+end
+
+if ... == "libtmux._internal.program_supervisor" then
+    return {
+        _grant_parser = grant_parser,
+    }
 end
 
 local mode, socket, id = arg[1], arg[2], arg[3]
 assert(socket and token(id), "invalid program supervisor endpoint")
-local finished = false
+local finished, hangup = false, nil
 local function finish()
     finished = true
 end
@@ -454,11 +538,14 @@ else
     for index = 5, #arg do
         args[#args + 1] = arg[index]
     end
-    supervise(socket, id, arg[4], args, finish)
+    hangup = supervise(socket, id, arg[4], args, finish)
 end
 if host then
     while not finished do
         host.wait(1000, function()
+            if hangup then
+                hangup()
+            end
             return finished
         end, 10, true)
     end

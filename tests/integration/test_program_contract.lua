@@ -4,6 +4,13 @@ local files = require("support.files")
 local fixture = require("tests.support.fixture")
 local repo = require("support.repo")
 local M = {}
+local slow = {
+    busy_caller = true,
+    other_pipe = true,
+    printing_hook = true,
+    slow_hooks = true,
+    socket_names = true,
+}
 
 for _, case in ipairs({
     "interactive",
@@ -11,10 +18,28 @@ for _, case in ipairs({
     "client_directory",
     "application_directory",
     "admission",
+    "literal_argv",
+    "unicode_and_bytes",
     "stopping",
+    "stop_grace",
     "cancellation",
     "replacement",
+    "expired_start",
+    "unnamed_start",
+    "kept_pane",
+    "socket_names",
+    "respawned_start",
+    "quoted_command",
+    "busy_caller",
     "setup_cancel",
+    "loud_child",
+    "swapped_screen",
+    "group_signal",
+    "lost_terminal",
+    "other_pipe",
+    "slow_hooks",
+    "refused_start",
+    "printing_hook",
     "pressure",
     "closing",
     "tree_requirement",
@@ -28,11 +53,37 @@ for _, case in ipairs({
                 LIBTMUX_PROGRAM_CASE = case,
                 LIBTMUX_PROGRAM_TEST_CWD = repo.root,
                 LIBTMUX_PROGRAM_TEST_DIR = assert(f.path),
-            }, { timeout = 8 })
+            }, {
+                timeout = slow[case] and 20 or 8,
+            })
             test.assertStrContains(result.stdout .. result.stderr, "public owned program passed")
             test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
         end)
     end)
+end
+
+-- tmux runs an empty pipe-pane command when one that holds "%" expands past
+-- 8191 bytes. Only standalone Lua puts its module path in that command.
+function M.test_public_program_output_command_limit_luv()
+    local function run(pad)
+        local output
+        fixture.with(function(f)
+            local result = f:program("luv", "program_contract", {
+                LIBTMUX_PROGRAM_CASE = "long_output_command",
+                LIBTMUX_PROGRAM_PAD = tostring(pad),
+            }, { timeout = 8 })
+            output = result.stdout .. result.stderr
+            test.assertStrContains(output, "public owned program passed")
+            test.assertEquals(f:out("list-sessions", "-F", "#{session_name}"), "fixture\n")
+        end)
+        return output:match("pipe%-command: (%w+)\n")
+    end
+    local pad = 9000
+    local bytes = tonumber(run(pad))
+    test.assertNotNil(bytes, "a command past the limit was not refused")
+    local fitting = pad - (bytes - 8191)
+    test.assertEquals(run(fitting), "fits")
+    test.assertEquals(run(fitting + 1), "8192")
 end
 
 local function terminal_bytes(control, pane)

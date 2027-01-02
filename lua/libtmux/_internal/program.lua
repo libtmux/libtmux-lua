@@ -12,12 +12,23 @@ local programs = setmetatable({}, { __mode = "kv" })
 
 local TOKEN = "LIBTMUX_LUA_PROGRAM_TOKEN"
 local CPATH = "LIBTMUX_LUA_PROGRAM_CPATH"
+local TMUX = "LIBTMUX_LUA_PROGRAM_TMUX"
 local CLEANUP_MS = 750
+local CONFIRM_MS = 500
 local STOP_MS = 3200
 local MAX_OUTPUT = 16 * 1024 * 1024
 local CAPTURE_READ_SIZE = 64 * 1024
 local MAX_SCREEN_CELLS = 1024 * 1024
+local PIPE_COMMAND_BYTES = 8191
 local format = assert(codec.format({ "session_id", "window_id", "pane_id", "pane_pid" }))
+    .. "#{n:pane_start_command}"
+local function launch_format(name, fence_token)
+    return ("%s:#{&&:#{==:#{session_name},%s},#{m:*%s*,#{pane_start_command}}}"):format(
+        format,
+        name,
+        fence_token
+    )
+end
 local source = debug.getinfo(1, "S").source:sub(2)
 local supervisor = (source:gsub("program%.lua$", "program_supervisor.lua"))
 
@@ -72,6 +83,14 @@ local function copy_result(value)
     return result
 end
 
+-- A caller can use any value as a table key, so only a string is quoted.
+local function unknown(kind, key)
+    if type(key) == "string" then
+        return ("unknown %s option %q"):format(kind, key)
+    end
+    return ("unknown %s option: a %s key"):format(kind, type(key))
+end
+
 local function reject(state, err, operation)
     return state.runtime:_operation(function()
         return nil, err
@@ -85,7 +104,7 @@ local function deadline(owner, options, operation, fallback)
     end
     for key in next, options do
         if key ~= "timeout" and key ~= "deadline" then
-            return nil, failure("invalid_options", "unknown program timing option", operation)
+            return nil, failure("invalid_options", unknown("program timing", key), operation)
         end
     end
     local timeout = options.timeout
@@ -119,6 +138,12 @@ local function launch_argv(plan, mode, ...)
         argv[#argv + 1] = select(i, ...)
     end
     return argv
+end
+
+-- The supervisor gets both paths in one variable. The path in its TMUX is
+-- relative if the server was started with a relative one.
+local function tmux_address(binary, socket)
+    return ("%d:%s%s"):format(#binary, binary, socket or "")
 end
 
 local option_names = {
@@ -186,7 +211,7 @@ local function prepare(state, argv, options, operation)
     end
     for name in next, options do
         if not option_names[name] then
-            invalid("unknown program option")
+            invalid(unknown("program", name))
         end
     end
     if options.require_tree ~= nil and type(options.require_tree) ~= "boolean" then
@@ -239,7 +264,12 @@ local function prepare(state, argv, options, operation)
         invalid("program dimensions cannot exceed 1048576 cells")
     end
     local environment = default(options.environment, {})
-    if not plain(environment) or environment[TOKEN] ~= nil or environment[CPATH] ~= nil then
+    if
+        not plain(environment)
+        or environment[TOKEN] ~= nil
+        or environment[CPATH] ~= nil
+        or environment[TMUX] ~= nil
+    then
         invalid("program environment uses a reserved name or is not a plain table")
     end
     local embedded = rawget(_G, "vim") ~= nil
@@ -251,6 +281,7 @@ local function prepare(state, argv, options, operation)
         script = supervisor,
         nvim = embedded and options.lua == nil,
         explicit_lua = options.lua ~= nil,
+        tmux = tmux_address(state.bound:_binary()),
         cpath = not embedded and options.lua == nil and driver.module_cpath or nil,
         startup = startup,
         timeout = timeout,
@@ -270,10 +301,9 @@ local function prepare(state, argv, options, operation)
     local validation = copy(plan.launch)
     validation.argv = proxy
     validation.environment = copy(environment)
-    validation.environment[TOKEN] = ("x"):rep(32)
-    validation.environment[CPATH] = plan.cpath
     -- Keep the original environment and argv admission limits.
-    local prepared = domain.prepare(state.runtime, "session", nil, validation, format)
+    local proxy_format = launch_format("libtmux-program-" .. ("x"):rep(32), ("x"):rep(32))
+    local prepared = domain.prepare(state.runtime, "session", nil, validation, proxy_format)
     local entries = {}
     for name, value in pairs(environment) do
         entries[#entries + 1] = name .. "=" .. value .. "\000"
@@ -283,10 +313,13 @@ local function prepare(state, argv, options, operation)
     return plan
 end
 
+local function quoted(value)
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
 -- pipe-pane expands tmux formats and strftime before its shell sees the command.
 local function shell_word(value)
-    value = value:gsub("#", "##"):gsub("%%", "%%%%")
-    return "'" .. value:gsub("'", "'\\''") .. "'"
+    return quoted((value:gsub("#", "##"):gsub("%%", "%%%%")))
 end
 
 local function output_command(owner)
@@ -300,38 +333,83 @@ local function output_command(owner)
     for _, value in ipairs(argv) do
         words[#words + 1] = shell_word(value)
     end
-    return table.concat(words, " ")
+    local text = table.concat(words, " ")
+    -- tmux expands a command holding "%" through strftime into 8192 bytes and
+    -- runs an empty command when the result does not fit.
+    local _, doubled = text:gsub("%%%%", "")
+    if doubled > 0 and #text - doubled > PIPE_COMMAND_BYTES then
+        return nil,
+            failure(
+                "invalid_options",
+                (
+                    "the pipe-pane command for program output is %d bytes and holds '%%'; "
+                    .. "tmux expands at most %d: shorten package.cpath or the Lua and "
+                    .. "library paths, or remove '%%' from them"
+                ):format(#text - doubled, PIPE_COMMAND_BYTES),
+                "start",
+                { bytes = #text - doubled, limit = PIPE_COMMAND_BYTES }
+            )
+    end
+    return text
 end
 
-local function guarded(owner, commands, limit, operation, maximum)
+-- A command that quotes this launch's command also holds its fence, but is longer.
+local function own_command(owner)
+    return ("#{&&:#{==:#{n:pane_start_command},%s},#{m:*%s*,#{pane_start_command}}}"):format(
+        owner.command_bytes,
+        owner.channel.fence_token
+    )
+end
+
+-- tmux prints the new pane's identity before it runs the user's hooks, so the
+-- line is there even when a hook held the reply past the deadline. Reject any
+-- reply that does not match this launch's session and fence token, such as a
+-- command-error hook expanding hook_flag_F on another pane.
+local function identify(owner, output)
+    local row, size, own, rest = output:match("^(.-;%.)(%d+):([01])\n(.*)$")
+    if own ~= "1" then
+        return false
+    end
+    local rows = row and codec.decode(row .. "\n", 4, { max_rows = 1, max_bytes = 4096 })
+    local ids = rows and rows[1]
+    if
+        ids
+        and ids[1]:match("^%$%d+$")
+        and ids[2]:match("^@%d+$")
+        and ids[3]:match("^%%%d+$")
+        and ids[4]:match("^[1-9]%d*$")
+    then
+        owner.session_id, owner.window_id, owner.pane_id, owner.pid = ids[1], ids[2], ids[3], ids[4]
+        owner.command_bytes = size
+        return rest == ""
+    end
+end
+
+local function guarded(owner, commands, limit, operation, maximum, before)
     local source_text, err = command.prepare_program({ commands = commands }, true)
     if not source_text then
         return nil, err
     end
-    local condition = "#{&&:#{==:#{pane_pid},"
-        .. owner.pid
-        .. "},#{m:*"
-        .. owner.channel.fence_token
-        .. "*,#{pane_start_command}}}"
+    local condition = "#{&&:#{==:#{pane_pid}," .. owner.pid .. "}," .. own_command(owner) .. "}"
     local missing = "libtmux-program-missing-" .. owner.channel.token
+    local group = { before }
+    group[#group + 1] = {
+        "if-shell",
+        "-F",
+        "-t",
+        owner.pane_id,
+        condition,
+        source_text,
+        "display-message -p " .. missing,
+    }
     local result
     result, err = owner.server.bound
-        :group({
-            {
-                "if-shell",
-                "-F",
-                "-t",
-                owner.pane_id,
-                condition,
-                source_text,
-                "display-message -p " .. missing,
-            },
-        }, { deadline = limit, max_output_bytes = maximum })
+        :group(group, { deadline = limit, max_output_bytes = maximum }, true)
         :await()
     if not result then
         return nil, err
     end
-    if result.stdout == missing .. "\n" or result.stderr:find("can't find pane", 1, true) then
+    if result.stdout:find(missing, 1, true) or result.stderr:find("can't find pane", 1, true) then
         return nil, failure("program_replaced", "the program's pane changed or closed", operation)
     elseif result.exit_code ~= 0 then
         return nil,
@@ -343,20 +421,28 @@ local function guarded(owner, commands, limit, operation, maximum)
     return result
 end
 
+-- A hook can run between two tmux commands and respawn the pane, so the check
+-- follows the capture. A capture over the limit ends before the check.
 local function screen(owner, limit)
-    local pane_id = owner.pane_id
-    local result, err = guarded(owner, {
-        { "display-message", "-pt", pane_id, "#{pane_height}:#{pane_width}" },
-        { "capture-pane", "-pt", pane_id },
-    }, limit, "capture", owner.plan.limit + CAPTURE_READ_SIZE)
-    local truncated = false
-    if not result and err and err.code == "output_limit" then
-        result, truncated = err.partial, true
+    local pane_id, token = owner.pane_id, owner.channel.token
+    local size = { "display-message", "-pt", pane_id, token .. ":#{pane_height}:#{pane_width}" }
+    local result, err = guarded(
+        owner,
+        { size },
+        limit,
+        "capture",
+        owner.plan.limit + CAPTURE_READ_SIZE,
+        { "capture-pane", "-pt", pane_id }
+    )
+    local cut = err and err.code == "output_limit" and err.partial and err.partial.stdout
+    if cut then
+        result, err = guarded(owner, { size }, limit, "capture")
     end
-    if not result or type(result.stdout) ~= "string" then
+    if not result then
         return nil, err
     end
-    local rows, columns, content = result.stdout:match("^(%d+):(%d+)\n(.*)$")
+    local content, rows, columns = result.stdout:match("^(.*)" .. token .. ":(%d+):(%d+)\n")
+    content = content and cut or content
     if not content then
         return nil, failure("invalid_result", "tmux returned no screen dimensions", "capture")
     end
@@ -366,7 +452,7 @@ local function screen(owner, limit)
         rows = tonumber(rows),
         columns = tonumber(columns),
         source = "tmux_capture_pane",
-        truncated = truncated or #bytes < #content,
+        truncated = #bytes < #content,
     }
 end
 
@@ -385,25 +471,53 @@ local function pause(runtime, milliseconds)
     })
 end
 
+local function remove_ended(owner, ended)
+    local condition = ("#{&&:%s,#{!=:%s,}}"):format(own_command(owner), ended)
+    if owner.pipe_replaced then
+        condition = "#{&&:#{!=:#{pane_pipe},1}," .. condition .. "}"
+    end
+    return owner.server.bound:_detach({
+        "if-shell",
+        "-F",
+        "-t",
+        owner.pane_id,
+        condition,
+        "kill-pane -t " .. owner.pane_id,
+    })
+end
+
 local function pane_closed(owner, limit)
     local state = owner.server
     local runtime = state.runtime
+    local ended = "#{pane_dead_status}#{pane_dead_signal}"
+    local identity = "#{pane_id} #{pane_pid} #{pane_pipe} " .. ended
+    local asked = false
     while runtime._driver.now() < limit do
         local probe, err = state.bound
-            :execute({ "display-message", "-pt", owner.pane_id, "#{pane_id} #{pane_pid}" }, {
+            :execute({ "display-message", "-pt", owner.pane_id, identity }, {
                 deadline = limit,
                 max_output_bytes = 128,
-            })
+            }, true)
             :await()
         if not probe then
             return nil, err
         end
-        if probe.stdout == " \n" then
+        if probe.stdout == "   \n" then
             return true
         end
-        local pane_id, pid = probe.stdout:match("^(%%%d+) (%d*)\n$")
+        local pane_id, pid, piped, status = probe.stdout:match("^(%%%d+) (%d*) ([01]) (%S*)\n$")
         if pane_id ~= owner.pane_id or (pid ~= "" and pid ~= owner.pid) then
             return nil, failure("program_replaced", "the program's pane identity changed", "close")
+        end
+        -- From 3.7 tmux keeps the pane of an exited supervisor while a child of
+        -- the program writes to the terminal without a pause. Removing the pane
+        -- would cut what another client's pipe has not written yet. Before 3.8
+        -- the library's own pipe can still be listed after it was closed.
+        if status ~= "" and not asked and (piped == "0" or not owner.pipe_replaced) then
+            asked = true
+            if remove_ended(owner, ended) then
+                limit = math.max(limit, runtime._driver.now() + CONFIRM_MS)
+            end
         end
         local waited
         waited, err = pause(runtime, 15):await()
@@ -423,9 +537,8 @@ local function final_result(owner)
             return peer.fenced or peer.output_ended
         end, raw_deadline):await()
     end
-    if not peer.fenced then
-        peer:_end_output("the output deadline passed or the peer closed")
-    end
+    owner.pipe_replaced = peer.output_ended
+    peer:_end_output("the output deadline passed or the peer closed")
     local result = peer.result and copy(peer.result)
         or { kind = "unknown", error = peer.start_error }
     result.output = peer:output_result()
@@ -562,6 +675,11 @@ local function start(state, operation, plan, store, limit)
     store.owner = owner
     state.programs = state.programs or {}
     state.programs[owner] = true
+    local output
+    output, err = output_command(owner)
+    if not output then
+        return nil, err
+    end
     local options = plan.launch
     options.name = "libtmux-program-" .. peer.token
     owner.session_name = options.name
@@ -569,36 +687,35 @@ local function start(state, operation, plan, store, limit)
     for _, value in ipairs(plan.argv) do
         options.argv[#options.argv + 1] = value
     end
-    options.environment = { [TOKEN] = peer.token, [CPATH] = plan.cpath }
+    options.environment = { [TOKEN] = peer.token, [CPATH] = plan.cpath, [TMUX] = plan.tmux }
     options.process = { deadline = limit }
-    local prepared = domain.prepare(runtime, "session", nil, options, format)
+    local prepared = domain.prepare(
+        runtime,
+        "session",
+        nil,
+        options,
+        launch_format(options.name, peer.fence_token)
+    )
     operation:_set_effect("unknown")
     local launch
-    launch, err = state.bound:execute(prepared.argv, prepared.options):await()
+    launch, err = state.bound:execute(prepared.argv, prepared.options, true):await()
+    local reply = launch or err.partial
+    local identified = identify(owner, reply and reply.stdout or "")
     if not launch then
         return nil, err
-    end
-    local rows = codec.decode(launch.stdout, 4, { max_rows = 1, max_bytes = 4096 })
-    local ids = rows and rows[1]
-    if
-        not ids
-        or not ids[1]:match("^%$%d+$")
-        or not ids[2]:match("^@%d+$")
-        or not ids[3]:match("^%%%d+$")
-        or not ids[4]:match("^[1-9]%d*$")
-    then
+    elseif not identified then
         return nil,
             failure("invalid_result", "tmux did not return the new program identity", "start", {
                 effect = "unknown",
             })
     end
-    owner.session_id, owner.window_id, owner.pane_id, owner.pid = ids[1], ids[2], ids[3], ids[4]
     local prepared_program
     prepared_program, err = guarded(owner, {
         { "set-option", "-p", "-t", owner.pane_id, "remain-on-exit", "off" },
-        { "pipe-pane", "-O", "-t", owner.pane_id, output_command(owner) },
+        { "pipe-pane", "-O", "-t", owner.pane_id, output },
         { "set-environment", "-u", "-t", owner.session_id, TOKEN },
         { "set-environment", "-u", "-t", owner.session_id, CPATH },
+        { "set-environment", "-u", "-t", owner.session_id, TMUX },
     }, limit, "prepare")
     if not prepared_program then
         return nil, err
@@ -680,13 +797,15 @@ local function plan_for(state, argv, options, operation)
     if state.closed then
         return nil, failure("closed", "server handle is closed", "start")
     end
-    local required = capabilities.since("owned-program")
-    if not fields.at_least(state.version, required) then
-        return nil,
-            failure("unsupported", "owned programs require tmux " .. required, "start", {
-                required = required,
-                version = state.version,
-            })
+    for _, id in ipairs({ "program-argv", "program-owned" }) do
+        local required = capabilities.since(id)
+        if not fields.at_least(state.version, required) then
+            return nil,
+                failure("unsupported", "owned programs require tmux " .. required, "start", {
+                    required = required,
+                    version = state.version,
+                })
+        end
     end
     local valid, plan = pcall(prepare, state, argv, options, operation)
     if not valid then
@@ -722,6 +841,7 @@ end
 
 local function failed_start(owner, err)
     local runtime = owner.server.runtime
+    owner.pipe_replaced = owner.channel.output_ended
     local _, transport_error = owner.channel.lease:close():await()
     local removal_error
     if owner.pane_id then

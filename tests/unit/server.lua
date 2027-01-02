@@ -2,11 +2,12 @@ local t = require("luaunit")
 local runtimes = require("libtmux._internal.runtime")
 local drivers = require("tests.support.runtime_driver")
 local endpoints = require("libtmux._internal.endpoint")
+local errors = require("libtmux._internal.error")
 local identity = require("libtmux._internal.identity")
 local fields = require("libtmux._internal.fields")
 local M = {}
 
-local function fixture(body, limits, expected_root_error)
+local function fixture(body, limits, expected_root_error, version)
     local driver = drivers.new()
     local rt = runtimes.new(driver, limits or { max_active = 1 })
     local state = { calls = {}, binds = 0 }
@@ -14,7 +15,7 @@ local function fixture(body, limits, expected_root_error)
         pid = "123",
         started = "456",
         socket = "/owned/socket",
-        version = "3.7c",
+        version = version or "3.7c",
     }))
     state.rows = {
         session = { { id = "$0", name = "one" } },
@@ -38,6 +39,12 @@ local function fixture(body, limits, expected_root_error)
     function bound._checked_evidence()
         return identity.evidence(generation)
     end
+    function bound._binary()
+        return "/bin/tmux", "/owned/socket"
+    end
+    function bound._detach(_, argv)
+        return state.detach(argv)
+    end
     function bound.close()
         state.closed = true
         identity.invalidate(generation)
@@ -53,6 +60,9 @@ local function fixture(body, limits, expected_root_error)
         return rt:_operation(function(_, operation)
             if state.before then
                 state.before(#state.calls, argv)
+            end
+            if state.reply then
+                return state.reply(argv)
             end
             if state.read_error then
                 assert(operation:_retain(64))
@@ -136,40 +146,79 @@ local function connect(rt)
     return assert(rt:connect({ binary = "/bin/tmux", socket_path = "/owned/socket" }):await())
 end
 
-function M.test_runtime_close_reports_which_program_session_may_still_exist()
+-- Stands in for the host operations and the supervisor channel of a launch,
+-- so a program request can reach the command that creates its session.
+local function program_fixture(pid, body, expected_root_error, version)
     local channel = require("libtmux._internal.program_channel")
     local original = channel.open
+    rawset(channel, "open", function(rt)
+        return {
+            token = "example",
+            fence_token = "fence",
+            status_path = "/test/status",
+            pid = pid,
+            _notify = function() end,
+            lease = assert(rt:_resource(function(done)
+                done()
+            end)),
+        }
+    end)
+    local ok, cause = pcall(fixture, function(rt, state)
+        rt._driver.uv = {
+            cwd = function()
+                return assert(os.getenv("PWD"))
+            end,
+            exepath = function()
+                return "/test/lua"
+            end,
+            new_pipe = error,
+            random = error,
+            fs_realpath = function(path, done)
+                done(nil, path)
+                return true
+            end,
+        }
+        return body(rt, state)
+    end, nil, expected_root_error, version)
+    rawset(channel, "open", original)
+    assert(ok, cause)
+end
+
+function M.test_programs_below_their_release_are_refused_before_any_command()
+    for _, method in ipairs({ "start_program", "run_program" }) do
+        program_fixture(nil, function(rt, state)
+            local server = connect(rt)
+            local program, err = server[method](server, { "/bin/true" }):await()
+            t.assertEquals(state.calls, {}, method .. " reached the daemon")
+            t.assertNil(program)
+            t.assertEquals(assert(err).code, "unsupported")
+            t.assertEquals(err.effect, "not_sent")
+            t.assertEquals(err.required, "3.3a")
+            t.assertEquals(err.version, "3.2a")
+            server:close():await()
+        end, nil, "3.2a")
+    end
+end
+
+function M.test_program_option_errors_name_the_unknown_key()
+    program_fixture(nil, function(rt, state)
+        local server = connect(rt)
+        local _, named = server:run_program({ "/bin/true" }, { colour = true }):await()
+        t.assertEquals(assert(named).code, "invalid_options")
+        t.assertEquals(named.message, 'unknown program option "colour"')
+        local _, keyed = server:start_program({ "/bin/true" }, { [7] = true }):await()
+        t.assertEquals(assert(keyed).message, "unknown program option: a number key")
+        t.assertEquals(state.calls, {})
+        server:close():await()
+    end)
+end
+
+function M.test_runtime_close_reports_which_program_session_may_still_exist()
     for _, method in ipairs({ "start_program", "run_program" }) do
         for _, connected in ipairs({ false, true }) do
             local request
             local dispatched = false
-            rawset(channel, "open", function(rt)
-                return {
-                    token = "example",
-                    fence_token = "fence",
-                    status_path = "/test/status",
-                    pid = connected and 123 or nil,
-                    _notify = function() end,
-                    lease = assert(rt:_resource(function(done)
-                        done()
-                    end)),
-                }
-            end)
-            local ok, cause = pcall(fixture, function(rt, state)
-                rt._driver.uv = {
-                    cwd = function()
-                        return assert(os.getenv("PWD"))
-                    end,
-                    exepath = function()
-                        return "/test/lua"
-                    end,
-                    new_pipe = error,
-                    random = error,
-                    fs_realpath = function(path, done)
-                        done(nil, path)
-                        return true
-                    end,
-                }
+            program_fixture(connected and 123 or nil, function(rt, state)
                 local server = connect(rt)
                 state.before = function(_, argv)
                     t.assertEquals(argv[1], "new-session")
@@ -178,9 +227,7 @@ function M.test_runtime_close_reports_which_program_session_may_still_exist()
                 end
                 request = server[method](server, { "fixture" })
                 request:await()
-            end, nil, "cancelled")
-            rawset(channel, "open", original)
-            assert(ok, cause)
+            end, "cancelled")
             t.assertTrue(dispatched)
             t.assertTrue(request:is_retired())
             local _, err = request:result()
@@ -190,6 +237,53 @@ function M.test_runtime_close_reports_which_program_session_may_still_exist()
             t.assertEquals(err.program_name, "libtmux-program-example")
         end
     end
+end
+
+-- On a busy machine each look takes long. The ones after the request must not
+-- meet the limit that the first one almost used up.
+function M.test_a_requested_pane_removal_gets_time_of_its_own()
+    local asked, looks = nil, 0
+    program_fixture(123, function(rt, state)
+        local server = connect(rt)
+        local driver = rt._driver
+        function state.detach(argv)
+            asked = driver.time
+            t.assertEquals(argv[#argv], "kill-pane -t %7")
+            return true
+        end
+        function state.reply(argv)
+            if argv[1] == "new-session" then
+                driver.timer = function(delay, fn)
+                    driver.time = driver.time + delay
+                    driver.defer(fn)
+                    return function() end
+                end
+                local ids =
+                    { session_id = "$7", window_id = "@7", pane_id = "%7", pane_pid = "123" }
+                local row = argv[#argv]
+                for index, word in ipairs(argv) do
+                    row = word == "-F" and argv[index + 1] or row
+                end
+                row =
+                    row:gsub("#{q:([a-z_]+)}", ids):gsub("#{n:[a-z_]+}", "9"):gsub("#{&&:.*}$", "1")
+                return nil,
+                    errors.new("deadline_exceeded", "the launch took too long", {
+                        effect = "unknown",
+                        partial = { stdout = row .. "\n" },
+                    })
+            end
+            t.assertEquals(argv[1], "display-message")
+            looks = looks + 1
+            driver.time = driver.time + (looks == 1 and 600 or 300)
+            return { stdout = looks < 3 and "%7 123 0 0\n" or "   \n", stderr = "" }
+        end
+        local program, err = server:start_program({ "/bin/true" }):await()
+        t.assertNil(program)
+        t.assertEquals(assert(err).code, "deadline_exceeded")
+        t.assertNil(err.cleanup_error, tostring(err.cleanup_error))
+        server:close():await()
+    end)
+    t.assertEquals({ asked, looks }, { 600, 3 })
 end
 
 function M.test_public_batch_can_register_its_only_completion_slot()

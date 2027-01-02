@@ -67,6 +67,15 @@ function M.test_json_layout_floor_is_the_3_8_release()
     t.assertEquals(registry.since("layout-json"), "3.8")
 end
 
+function M.test_program_claims_start_at_the_floor()
+    local report = registry.report(fields.support_floor)
+    for _, id in ipairs({ "program-argv", "program-owned" }) do
+        t.assertEquals(registry.since(id), "3.3a", id)
+        t.assertTrue(report.features[id].supported, id)
+        t.assertFalse(registry.report("3.2a").features[id].supported, id)
+    end
+end
+
 function M.test_lookup_rejects_an_unknown_id()
     t.assertEquals(registry.since("control-mode"), "3.7")
     t.assertError(registry.since, "no-such-capability")

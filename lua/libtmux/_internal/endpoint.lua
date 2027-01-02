@@ -370,7 +370,8 @@ local function read_evidence(state, operation)
             state.runtime,
             state.endpoint,
             versions.argv(prefix),
-            { timeout = 750, max_output_bytes = 16384 }
+            { timeout = 750, max_output_bytes = 16384 },
+            true
         )
         :await()
     local observed = not result and parse_probe(prefix, err) or nil
@@ -458,6 +459,13 @@ function Bound:_checked_evidence()
     return self:evidence()
 end
 
+-- A program's supervisor runs the same executable from its own pane. The pinned
+-- socket can be gone by then, so it gets the path the caller named, if any.
+function Bound:_binary()
+    local state = assert(bindings[self], "invalid endpoint")
+    return state.endpoint.binary, state.options.socket
+end
+
 function Bound:close()
     local state = assert(bindings[self], "invalid endpoint")
     invalidate(state, "endpoint closed", "endpoint_closed")
@@ -479,9 +487,12 @@ local function fence_refused(report, fence)
     return false
 end
 
-local function execute(state, commands, options, mode)
-    local fence =
-        { condition = versions.condition(state.evidence), marker = versions.marker(state.uv) }
+local function daemon_fence(state)
+    return { condition = versions.condition(state.evidence), marker = versions.marker(state.uv) }
+end
+
+local function execute(state, commands, options, mode, outlive)
+    local fence = daemon_fence(state)
     local prepared, preparation_error = command.prepare(state.endpoint, commands, fence)
     local plan
     if not preparation_error then
@@ -503,7 +514,7 @@ local function execute(state, commands, options, mode)
         end
         operation:_set_effect("unknown")
         local result
-        result, err = process.execute(rt, plan.argv, plan.options):await()
+        result, err = process.execute(rt, plan.argv, plan.options, outlive):await()
         if fence_refused(result or err, fence) then
             invalidate(state, "daemon identity changed after the version check", "daemon_replaced")
             return nil,
@@ -545,13 +556,43 @@ local function execute(state, commands, options, mode)
     return request
 end
 
-function Bound:execute(argv, options)
-    return execute(assert(bindings[self], "invalid endpoint"), { argv }, options)
+-- With outlive, a limit or a cancellation ends the wait and not the client: tmux
+-- 3.5 to 3.7 crash when a hook's job prints or fails for a stopped client.
+function Bound:execute(argv, options, outlive)
+    local state = assert(bindings[self], "invalid endpoint")
+    return execute(state, { argv }, options, nil, outlive)
 end
 
 -- A group yields one client result; tmux does not attribute it to each member.
-function Bound:group(commands, options)
-    return execute(assert(bindings[self], "invalid endpoint"), commands, options, "group")
+function Bound:group(commands, options, outlive)
+    local state = assert(bindings[self], "invalid endpoint")
+    return execute(state, commands, options, "group", outlive)
+end
+
+-- Sends one command through a client that nothing stops. Nobody reads the
+-- client, so the caller has to look for the effect.
+function Bound:_detach(argv)
+    local state = assert(bindings[self], "invalid endpoint")
+    if state.invalid then
+        return nil, failure("stale_generation", "endpoint generation is no longer current")
+    end
+    local args, err = command.prepare(state.endpoint, { argv }, daemon_fence(state))
+    if not args then
+        return nil, err
+    end
+    local handle
+    local called, spawned, cause = pcall(state.uv.spawn, table.remove(args, 1), {
+        args = args,
+        detached = true,
+    }, function()
+        handle:close()
+    end)
+    if not called or not spawned then
+        return nil, failure("spawn_failed", "process spawn failed", called and cause or spawned)
+    end
+    handle = spawned
+    handle:unref()
+    return true
 end
 
 -- Only this read may use the verified private link after the public path changes.
@@ -559,8 +600,13 @@ function Bound:_confirm_daemon(options)
     local state = assert(bindings[self], "invalid endpoint")
     local marker = versions.marker(state.uv)
     return state.runtime:_operation(function()
-        local result, err =
-            execute(state, { versions.argv(marker) }, options or { timeout = 750 }, "probe"):await()
+        local result, err = execute(
+            state,
+            { versions.argv(marker) },
+            options or { timeout = 750 },
+            "probe",
+            true
+        ):await()
         if result and result.exit_code == 1 and versions.report(marker, result.stderr) then
             return true
         end

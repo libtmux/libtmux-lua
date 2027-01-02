@@ -140,7 +140,8 @@ function M.retain_output(request, result, err, operation)
     return result, err
 end
 
-function M.execute(runtime, argv, options)
+-- With outlive, no limit, cancellation or end of this process stops the child.
+function M.execute(runtime, argv, options, outlive)
     local prepared, invalid = M.prepare(argv, options)
     if not prepared then
         return runtime:_request({
@@ -180,7 +181,7 @@ function M.execute(runtime, argv, options)
             local code, signal, open, retained = nil, nil, 0, 0
             local cancel_drain, cancel_kill, cleanup_error
             local eof = { false, false }
-            local closing = {}
+            local closing, reading = {}, {}
             local check, abort
 
             local function result()
@@ -273,6 +274,24 @@ function M.execute(runtime, argv, options)
                 return cancel
             end
 
+            -- The process ends by itself. Its handles no longer belong to the request.
+            local function leave()
+                done = true
+                close(pipes[1])
+                if not closing[child] then
+                    child:unref()
+                end
+                for index = 2, 3 do
+                    local pipe = pipes[index]
+                    if not reading[index] then
+                        close(pipe)
+                    elseif not closing[pipe] then
+                        pipe:unref()
+                    end
+                end
+                retire(cleanup_error)
+            end
+
             abort = function(err)
                 if failed or done then
                     return
@@ -280,6 +299,10 @@ function M.execute(runtime, argv, options)
                 failed = true
                 settle(nil, err)
                 stop_timers()
+                if outlive and child and not exited then
+                    leave()
+                    return
+                end
                 for _, pipe in ipairs(pipes) do
                     close(pipe)
                 end
@@ -318,7 +341,12 @@ function M.execute(runtime, argv, options)
                 stdio = pipes,
                 cwd = opts.cwd,
                 env = opts.env,
+                detached = outlive,
             }, function(status, term_signal)
+                if done then
+                    close(child)
+                    return
+                end
                 exited, code, signal = true, status, term_signal
                 request:_set_effect("completed")
                 close(child)
@@ -357,6 +385,10 @@ function M.execute(runtime, argv, options)
                 local pipe, chunks = pipes[index + 1], index == 1 and stdout or stderr
                 local read_ok, value, read_error = pcall(pipe.read_start, pipe, function(err, data)
                     if failed or done then
+                        -- A process that outlives its request writes without a reader.
+                        if err or data == nil then
+                            close(pipe)
+                        end
                         return
                     end
                     if err then
@@ -397,6 +429,7 @@ function M.execute(runtime, argv, options)
                     )
                     break
                 end
+                reading[index + 1] = true
             end
             if not failed and opts.stdin and #opts.stdin > 0 then
                 local write_ok, value, write_error = pcall(
