@@ -104,7 +104,8 @@ local function linux_tree(pid)
         int close(int fd);
     ]])
     local libc, long = ffi.C, ffi.typeof("long")
-    -- Linux UAPI: asm-generic/unistd.h (__NR_pidfd_*) and linux/prctl.h (PR_SET_CHILD_SUBREAPER).
+    -- Linux UAPI: asm-generic/unistd.h (__NR_pidfd_*), linux/prctl.h
+    -- (PR_SET_CHILD_SUBREAPER), linux/wait.h (WNOHANG), asm-generic/errno-base.h (ECHILD).
     local pidfd_open, pidfd_send_signal = 434, 424
     local set_child_subreaper, nohang, no_children = 36, 1, 10
     local children = ("/proc/self/task/%d/children"):format(pid)

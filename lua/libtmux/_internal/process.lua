@@ -181,7 +181,7 @@ function M.execute(runtime, argv, options, outlive)
             local code, signal, open, retained = nil, nil, 0, 0
             local cancel_drain, cancel_kill, cleanup_error
             local eof = { false, false }
-            local closing = {}
+            local closing, reading = {}, {}
             local check, abort
 
             local function result()
@@ -278,9 +278,15 @@ function M.execute(runtime, argv, options, outlive)
             local function leave()
                 done = true
                 close(pipes[1])
-                for _, handle in ipairs({ child, pipes[2], pipes[3] }) do
-                    if not closing[handle] then
-                        handle:unref()
+                if not closing[child] then
+                    child:unref()
+                end
+                for index = 2, 3 do
+                    local pipe = pipes[index]
+                    if not reading[index] then
+                        close(pipe)
+                    elseif not closing[pipe] then
+                        pipe:unref()
                     end
                 end
                 retire(cleanup_error)
@@ -423,6 +429,7 @@ function M.execute(runtime, argv, options, outlive)
                     )
                     break
                 end
+                reading[index + 1] = true
             end
             if not failed and opts.stdin and #opts.stdin > 0 then
                 local write_ok, value, write_error = pcall(
