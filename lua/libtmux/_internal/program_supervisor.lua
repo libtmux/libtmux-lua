@@ -236,6 +236,42 @@ local function spawn_environment(payload)
     return true, environment
 end
 
+-- The authenticated grant carries a fixed-size length and NUL-delimited entries.
+local function grant_parser(on_payload)
+    local header, remaining, pieces = "", nil, {}
+    return function(bytes)
+        if not remaining then
+            local needed = grant_header_bytes - #header
+            header = header .. bytes:sub(1, needed)
+            if header:sub(1, 1) ~= "S" then
+                return nil
+            end
+            if #header < grant_header_bytes then
+                return ""
+            end
+            remaining = tonumber(header:match("^S(%d+)$"))
+            if not remaining or remaining > max_environment_bytes then
+                return nil
+            end
+            bytes = bytes:sub(needed + 1)
+        end
+        local size = math.min(#bytes, remaining)
+        if size > 0 then
+            pieces[#pieces + 1] = bytes:sub(1, size)
+            remaining = remaining - size
+        end
+        if remaining > 0 then
+            return ""
+        end
+        local payload = table.concat(pieces)
+        pieces = nil
+        if not on_payload(payload) then
+            return nil
+        end
+        return bytes:sub(size + 1)
+    end
+end
+
 local function supervise(socket, fence, executable, args, finish)
     local identity = os.getenv(identity_env)
     if not token(identity) then
@@ -419,39 +455,8 @@ local function supervise(socket, fence, executable, args, finish)
         return true
     end
 
-    -- The authenticated grant carries a fixed-size length and NUL-delimited entries.
-    local header, remaining, pieces = "", nil, {}
-    local function grant(bytes)
-        if not remaining then
-            local needed = grant_header_bytes - #header
-            header = header .. bytes:sub(1, needed)
-            if header:sub(1, 1) ~= "S" then
-                return nil
-            end
-            if #header < grant_header_bytes then
-                return ""
-            end
-            remaining = tonumber(header:match("^S(%d+)$"))
-            if not remaining or remaining > max_environment_bytes then
-                return nil
-            end
-            bytes = bytes:sub(needed + 1)
-        end
-        local size = math.min(#bytes, remaining)
-        if size > 0 then
-            pieces[#pieces + 1] = bytes:sub(1, size)
-            remaining = remaining - size
-        end
-        if remaining > 0 then
-            return ""
-        end
-        local payload = table.concat(pieces)
-        pieces = nil
-        if not start(payload) then
-            return nil
-        end
-        return bytes:sub(size + 1)
-    end
+    local seen_grant = false
+    local grant = grant_parser(start)
 
     local function command(err, bytes)
         if err or not bytes then
@@ -459,9 +464,12 @@ local function supervise(socket, fence, executable, args, finish)
             return
         end
         if phase == "permission" then
-            if header == "" and bytes == "X" then
+            if not seen_grant and bytes == "X" then
                 stop()
                 return
+            end
+            if bytes ~= "" then
+                seen_grant = true
             end
             bytes = grant(bytes)
         end
@@ -508,6 +516,12 @@ local function supervise(socket, fence, executable, args, finish)
         end
     end))
     return hangup
+end
+
+if select("#", ...) == 1 and ... == "libtmux._internal.program_supervisor" then
+    return {
+        _grant_parser = grant_parser,
+    }
 end
 
 local mode, socket, id = arg[1], arg[2], arg[3]
