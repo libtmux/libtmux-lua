@@ -1248,6 +1248,40 @@ local function refused_start(server, runtime)
     assert(stopped.cleanup.pane_closed, tostring(stopped.cleanup_error))
 end
 
+-- Raw PTY bytes, invalid UTF-8, wide CJK/emoji, combining marks, newlines in
+-- argv, and byte-level truncation that splits a UTF-8 sequence.
+local function unicode_and_bytes(server)
+    local version = must(server:capabilities():await()).version
+    local minor = tonumber(version:match("^%d+%.(%d+)")) or 0
+    local invalid = "\128\255\195"
+    local wide = "\230\188\162\240\159\152\128" -- U+6F22 U+1F600
+    local combining = "e\204\129" -- e + U+0301
+    local raw = must(server
+        :run_program({ "/usr/bin/printf", "A" .. invalid .. "B " .. wide .. " " .. combining .. "\n" })
+        :await())
+    assert(raw.kind == "exit" and raw.exit_code == 0 and raw.output.complete)
+    assert(raw.output.bytes == "A" .. invalid .. "B " .. wide .. " " .. combining .. "\r\n")
+    local first_row = must(raw.screen, raw.screen_error).bytes:match("^[^\n]*")
+    local replaced = minor >= 6 and ("\239\191\189"):rep(3) or ""
+    assert(
+        first_row == "A" .. replaced .. "B " .. wide .. " " .. combining,
+        ("tmux %s screen row mismatch: %d bytes"):format(version, #first_row)
+    )
+
+    local arg_raw = "x\128\255\230\188\162" .. combining .. "\ny"
+    local echoed = must(server:run_program({ "/usr/bin/printf", "[%s]", arg_raw }):await())
+    assert(echoed.kind == "exit" and echoed.exit_code == 0 and echoed.output.complete)
+    assert(echoed.output.bytes == "[" .. arg_raw:gsub("\n", "\r\n") .. "]")
+
+    local cut = must(
+        server:run_program({ "/usr/bin/printf", "a\230\188\162b\n" }, { max_output_bytes = 3 })
+            :await()
+    )
+    assert(cut.output.bytes == "a\230\188" and cut.output.truncated and not cut.output.complete)
+    local cut_screen = must(cut.screen, cut.screen_error)
+    assert(cut_screen.bytes == "a\230\188" and cut_screen.truncated)
+end
+
 local cases = {
     client_directory = client_directory,
     application_directory = application_directory,
@@ -1255,6 +1289,7 @@ local cases = {
     noninteractive = noninteractive,
     admission = admission,
     literal_argv = literal_argv,
+    unicode_and_bytes = unicode_and_bytes,
     long_output_command = long_output_command,
     stopping = stopping,
     stop_grace = stop_grace,

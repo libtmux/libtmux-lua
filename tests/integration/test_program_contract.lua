@@ -19,6 +19,7 @@ for _, case in ipairs({
     "application_directory",
     "admission",
     "literal_argv",
+    "unicode_and_bytes",
     "stopping",
     "stop_grace",
     "cancellation",
